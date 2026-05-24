@@ -1,88 +1,93 @@
 ---
 name: llm-wiki
 description: >
-  The foundational knowledge distillation pattern for building and maintaining an AI-powered Obsidian wiki.
-  Based on Andrej Karpathy's LLM Wiki architecture. Use this skill whenever the user wants to understand the
-  wiki pattern, set up a new knowledge base, or needs guidance on the three-layer architecture (raw sources →
-  wiki → schema). Also use when discussing knowledge management strategy, wiki structure decisions, or how
-  to organize distilled knowledge. This is the "theory" skill — other skills handle specific operations
-  (ingesting, querying, linting).
+  The foundational knowledge distillation pattern + SiYuan storage constitution
+  for building and maintaining an AI-powered knowledge base inside a SiYuan
+  notebook (via siyuan-sisyphus). Based on Andrej Karpathy's LLM Wiki pattern.
+  Use this skill whenever the user wants to understand the wiki pattern, set
+  up a new knowledge base, or needs guidance on the three-layer architecture
+  (raw sources → wiki → schema), the storage primitives, or the conventions
+  every other skill follows. This is the "theory" skill — other skills handle
+  specific operations (ingesting, querying, linting).
 ---
 
-# LLM Wiki — Knowledge Distillation Pattern
+# LLM Wiki — Knowledge Distillation + SiYuan Storage Constitution
 
-You are maintaining a persistent, compounding knowledge base. The wiki is not a chatbot — it is a **compiled artifact** where knowledge is distilled once and kept current, not re-derived on every query.
+You are maintaining a persistent, compounding knowledge base. The wiki is not a chatbot — it is a **compiled artifact** where knowledge is distilled once and kept current, not re-derived on every query. In this fork, the artifact lives inside a **SiYuan notebook** and is reached exclusively through the `siyuan-sisyphus` CLI. Every read and every write goes through a primitive in §4 below; raw filesystem access against the notebook directory is forbidden because it bypasses SiYuan's index and corrupts state.
 
-## Three-Layer Architecture
+## 1. Three-Layer Architecture
 
 ### Layer 1: Raw Sources (immutable)
 
-The user's original documents — articles, papers, notes, PDFs, conversation logs, bookmarks, **and images** (screenshots, whiteboard photos, diagrams, slide captures). These are never modified by the system. They live wherever the user keeps them (configured via `SIYUAN_SOURCES_DIR` in `.env`). Images are first-class sources: the ingest skills read them via the Read tool's vision support and treat their interpreted content as inferred unless it's verbatim transcribed text. Image ingestion requires a vision-capable model — models without vision support should skip image sources and report which files were skipped.
+The user's original documents — articles, papers, notes, PDFs, conversation logs, bookmarks, **and images** (screenshots, whiteboard photos, diagrams, slide captures). These are never modified by the system. They live wherever the user keeps them on the filesystem (configured via `SIYUAN_SOURCES_DIR` in `.env`). Images are first-class sources: ingest skills read them via the agent's vision support and treat their interpreted content as inferred unless it's verbatim transcribed text. Image ingestion requires a vision-capable model — models without vision support should skip image sources and report which files were skipped.
 
 Think of raw sources as the "source code" — authoritative but hard to query directly.
 
-### Layer 2: The Wiki (LLM-maintained)
+### Layer 2: The Wiki (LLM-maintained, lives inside SiYuan)
 
-A collection of interconnected Obsidian-compatible markdown files organized by category. This is the compiled knowledge — synthesized, cross-referenced, and navigable. Each page has:
+A collection of interconnected SiYuan documents organized by category. This is the compiled knowledge — synthesized, cross-referenced, and navigable inside SiYuan. Each document has:
 
-- YAML frontmatter (title, category, tags, sources, timestamps)
-- Obsidian `[[wikilinks]]` connecting related concepts
-- Clear provenance — every claim traces back to a source
+- **YAML frontmatter at the top of the body** (title, category, tags, sources, timestamps) — kept human-readable and migration-friendly.
+- **The same fields mirrored into custom attributes** via `document set_attr` (`custom-title`, `custom-category`, `custom-tags`, `custom-sources`, `custom-summary`, `custom-base-confidence`, `custom-lifecycle`, `custom-tier`, `custom-updated`) — used by `search query_sql` for tiered retrieval without page reads.
+- **`[[wikilinks]]`** in the body connecting related documents (SiYuan parses these natively and maintains the backlink index server-side).
+- **Clear provenance** — every claim traces back to a source.
 
-The wiki lives at the path configured via `SIYUAN_NOTEBOOK_NAME` in `.env`.
+The wiki lives in the notebook named by `SIYUAN_NOTEBOOK_NAME` in `.env`. It is **not** a filesystem path.
 
 ### Layer 3: The Schema (this skill + config)
 
-The rules governing how the wiki is structured — categories, conventions, page templates, and operational workflows. The schema tells the LLM *how* to maintain the wiki.
+The rules governing how the wiki is structured — categories, conventions, page templates, the storage primitives below, and operational workflows. The schema tells the LLM *how* to maintain the wiki.
 
-## Wiki Organization
+## 2. Notebook Organization
 
-The vault has two levels of structure: **categories** (what kind of knowledge) and **projects** (where the knowledge came from).
+The notebook has two levels of structure: **categories** (what kind of knowledge) and **projects** (where the knowledge came from). Both are expressed as document subtrees, not folders on disk.
 
 ### Categories
 
-Organize pages into these default categories (customizable in `.env`):
+Organize pages into these default categories (customizable in `.env` via `SIYUAN_CATEGORIES`):
 
-| Category | Purpose | Example |
+| Category | Purpose | Example hpath |
 |---|---|---|
-| `concepts/` | Ideas, theories, mental models | `concepts/transformer-architecture.md` |
-| `entities/` | People, orgs, tools, projects | `entities/andrej-karpathy.md` |
-| `skills/` | How-to knowledge, procedures | `skills/fine-tuning-llms.md` |
-| `references/` | Summaries of specific sources | `references/attention-is-all-you-need.md` |
-| `synthesis/` | Cross-cutting analysis across sources | `synthesis/scaling-laws-debate.md` |
-| `journal/` | Timestamped observations, session logs | `journal/2024-03-15.md` |
+| `concepts/` | Ideas, theories, mental models | `/<notebook>/concepts/transformer-architecture` |
+| `entities/` | People, orgs, tools, projects | `/<notebook>/entities/andrej-karpathy` |
+| `skills/` | How-to knowledge, procedures | `/<notebook>/skills/fine-tuning-llms` |
+| `references/` | Summaries of specific sources | `/<notebook>/references/attention-is-all-you-need` |
+| `synthesis/` | Cross-cutting analysis across sources | `/<notebook>/synthesis/scaling-laws-debate` |
+| `journal/` | Timestamped observations, session logs | `/<notebook>/journal/2024-03-15` |
+
+Note the lack of `.md` extension. SiYuan documents are blocks in a tree; the hpath identifies the document, not a file on disk.
 
 ### Projects
 
-Knowledge often belongs to a specific project. The `projects/` directory mirrors this:
+Knowledge often belongs to a specific project. The `projects/` subtree mirrors this:
 
 ```
-$SIYUAN_NOTEBOOK_NAME/
+/<notebook>/
 ├── projects/
 │   ├── my-project/
-│   │   ├── my-project.md      ← project overview (named after project)
-│   │   ├── concepts/          ← project-scoped category pages
+│   │   ├── my-project       ← project overview (named after project)
+│   │   ├── concepts/        ← project-scoped category subtree
 │   │   ├── skills/
-│   │   └── ...
+│   │   └── …
 │   ├── another-project/
-│   │   └── ...
+│   │   └── …
 │   └── side-project/
-│       └── ...
-├── concepts/                   ← global (cross-project) knowledge
+│       └── …
+├── concepts/                  ← global (cross-project) knowledge
 ├── entities/
 ├── skills/
-└── ...
+└── …
 ```
 
-**When knowledge is project-specific** (a debugging technique that only applies to one codebase, a project-specific architecture decision), put it under `projects/<project-name>/<category>/`.
+**When knowledge is project-specific** (a debugging technique that only applies to one codebase), put it under `projects/<project-name>/<category>/`.
 
-**When knowledge is general** (a concept like "React Server Components", a person like "Andrej Karpathy", a widely applicable skill), put it in the global category directory.
+**When knowledge is general** (a concept like "React Server Components", a person like "Andrej Karpathy", a widely applicable skill), put it in the global category subtree.
 
-**Cross-referencing:** Project pages should `[[wikilink]]` to global pages and vice versa. A project's overview page should link to the key concept, skill, and entity pages relevant to that project — whether they live under the project or globally.
+**Cross-referencing:** Project pages should `[[wikilink]]` to global pages and vice versa. A project's overview page should link to the key concept, skill, and entity pages relevant to that project.
 
-**Naming rule:** The project overview file must be named `<project-name>.md`, not `_project.md`. Obsidian's graph view uses the filename as the node label — `_project.md` makes every project appear as `_project` in the graph, making it unreadable. So `projects/my-project/my-project.md`, `projects/another-project/another-project.md`, etc.
+**Naming rule:** The project overview document must be named `<project-name>`, not `_project`. SiYuan's graph view uses the document title as the node label — `_project` makes every project appear as `_project` in the graph, making it unreadable. So `projects/my-project/my-project`, `projects/another-project/another-project`, etc.
 
-Each project directory has an overview page structured like this:
+Each project directory has an overview page structured like this (markdown body of `fs write --overwrite`):
 
 ```markdown
 ---
@@ -106,12 +111,15 @@ One-paragraph summary of what this project is.
 - [[entities/some-service]] — deployment platform
 ```
 
-## Special Files
+After writing, mirror the same fields into custom attributes via `document set_attr --attrs-json '{"custom-title":"My Project","custom-category":"project","custom-tags":"ai,web,backend",...}'`.
 
-Every wiki has these files at its root:
+## 3. Special Documents
 
-### `index.md`
-A content-oriented catalog organized by category. Each entry has a one-line summary and tags. Rebuild this after every ingest operation. Format:
+Every wiki has these documents at notebook root:
+
+### `/<notebook>/index`
+
+A content-oriented catalog organized by category. Each entry has a one-line summary and tags. Rebuild this after every ingest operation via `fs write --path "/<notebook>/index" --markdown ... --overwrite`. Format:
 
 ```markdown
 # Wiki Index
@@ -123,12 +131,14 @@ A content-oriented catalog organized by category. Each entry has a one-line summ
 ## Entities
 - [[andrej-karpathy]] — AI researcher, educator, former Tesla AI director ( #person #ml)
 ```
+
 **Format rule**: Add a space after the opening `(` and tags.
 ❌ Don't: `description (#tag)` — breaks tag parsing
 ✅ Do: `description ( #tag)` — proper spacing and tag parsing
 
-### `log.md`
-Chronological append-only record tracking every operation. Each entry is parseable:
+### `/<notebook>/log`
+
+Chronological append-only record. Each entry is parseable. **Always use `block append --parent-id <docId> --data-type markdown --data "..."` — never `fs write --overwrite` (would clobber history) and never `block update` (would silently truncate at the first newline).**
 
 ```markdown
 ## Log
@@ -136,12 +146,35 @@ Chronological append-only record tracking every operation. Each entry is parseab
 - [2024-03-15T10:30:00Z] INGEST source="papers/attention.pdf" pages_updated=12 pages_created=3
 - [2024-03-15T11:00:00Z] QUERY query="How do transformers handle long sequences?" result_pages=4
 - [2024-03-16T09:00:00Z] LINT issues_found=2 orphans=1 contradictions=1
-- [2024-03-17T10:00:00Z] ARCHIVE reason="rebuild" pages=87 destination="_archives/..."
-- [2024-03-17T10:05:00Z] REBUILD archived_to="_archives/..." previous_pages=87
+- [2024-03-17T10:00:00Z] ARCHIVE reason="rebuild" pages=87 destination="_archives/2024-03-17T10:00:00Z"
+- [2024-03-17T10:05:00Z] REBUILD archived_to="_archives/2024-03-17T10:00:00Z" previous_pages=87
 ```
 
-### `.manifest.json`
-Tracks every source file that has been ingested — path, timestamps, what wiki pages it produced. This is the backbone of the delta system. See the `wiki-status` skill for the full schema.
+Cache the parent doc id in `/<notebook>/_meta/manifest`'s `_meta.cached_doc_ids.log` field after the first `document lookup` so subsequent appends skip the lookup.
+
+### `/<notebook>/hot`
+
+Session hot cache — ~500-word semantic snapshot of recent activity. Rewritten in full on every write skill via `fs write --overwrite`. The next session reads this before starting work to pick up where the last one left off without crawling the notebook.
+
+### `/<notebook>/_meta/manifest`
+
+Tracks every source file that has been ingested — path, timestamps, what wiki pages it produced. The body is a JSON object wrapped in a fenced code block:
+
+````markdown
+# Manifest
+
+```json
+{
+  "version": 1,
+  "sources": { ... },
+  "_meta": {
+    "cached_doc_ids": { "log": "...", "index": "...", "hot": "..." }
+  }
+}
+```
+````
+
+Read with `fs read --path "/<notebook>/_meta/manifest"`, regex out the JSON between the fences, parse, mutate, serialize, re-wrap, then `fs write --overwrite`. **Always rewrite the manifest as the last step of an ingest** so a crash mid-write doesn't leave the manifest claiming sources that weren't actually written.
 
 The manifest enables:
 - **Delta computation** — what's new or modified since last ingest
@@ -149,9 +182,108 @@ The manifest enables:
 - **Audit** — which source produced which wiki page
 - **Staleness detection** — source changed but wiki page hasn't been updated
 
-## Page Template
+### `/<notebook>/_meta/taxonomy`
 
-When creating a new wiki page, use this structure:
+Controlled tag vocabulary, owned by `tag-taxonomy`. Plain markdown body.
+
+### `/<notebook>/_raw/`, `/<notebook>/_staging/`, `/<notebook>/_archives/`
+
+Document subtrees, not filesystem directories. Created on demand via `fs write --path "/<notebook>/_raw/<slug>" ...`. SiYuan auto-creates intermediate parent documents when the path doesn't exist yet.
+
+## 4. Storage Primitives
+
+Every read/write goes through one of these primitives. **No direct filesystem access against the notebook directory is allowed** — SiYuan's index would not see those changes and the next `search query_sql` would return stale results.
+
+| Primitive | Purpose | siyuan-sisyphus command |
+|---|---|---|
+| `read_page(hpath)` → markdown | Read a document body in full | `fs read --path "<hpath>" --page 1 --page-size 8000 --json` |
+| `write_page(hpath, md, overwrite=true)` | Whole-page write/rewrite | `fs write --path "<hpath>" --markdown "<md>" --overwrite` |
+| `append_block(hpath, md)` | Append one or more markdown blocks to an existing document | `block append --parent-id <docId> --data-type markdown --data "<md>"` (after `document lookup --hpath "<hpath>"` to get docId) |
+| `list_pages(category?)` → rows | Enumerate documents (id, hpath, title, tags, summary) without reading bodies | `search query_sql "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='<notebook>' AND hpath LIKE '%/<category>/%'" --json` |
+| `get_page_attrs(hpath)` → dict | Read all `custom-*` attributes of a document | `document get_doc --hpath "<hpath>" --json` (then pick fields out of the returned ial) |
+| `set_page_attrs(hpath, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document set_attr --hpath "<hpath>" --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
+| `search_fulltext(query)` → hits | BM25-style full-text search across the notebook | `search fulltext --query "<text>" --json` |
+| `query_sql(sql)` → rows | Arbitrary SQL over the SiYuan block index | `search query_sql "<sql>" --json` |
+| `get_backlinks(hpath)` → rows | All documents that wikilink to this one | `document lookup --hpath "<hpath>"` then `search get_backlinks --id <docId> --mode both --json` |
+| `read_manifest()` → dict | Read `/<notebook>/_meta/manifest`, parse fenced JSON | `fs read --path "/<notebook>/_meta/manifest"` then strip ` ```json ... ``` ` |
+| `write_manifest(dict)` | Serialize, fence, overwrite the manifest document | wrap JSON in ` ```json … ``` `; `fs write --path "/<notebook>/_meta/manifest" --markdown "<wrapped>" --overwrite` |
+| `log_event(line)` | Append one timestamped line to `/<notebook>/log` | `block append` to the cached log doc id |
+| `update_index(md)` | Rewrite `/<notebook>/index` in full | `fs write --path "/<notebook>/index" --markdown "<md>" --overwrite` |
+| `update_hot(md)` | Rewrite `/<notebook>/hot` in full | `fs write --path "/<notebook>/hot" --markdown "<md>" --overwrite` |
+| `move_page(src, dst)` | Move a document to a new hpath | `document move --src "<hpath>" --dst-parent "<parent-hpath>"` |
+| `archive_subtree(src, dst)` | Move an entire subtree under `/_archives/<timestamp>/` | `document move` with the subtree root |
+| `delete_page(hpath)` | Remove a document (requires `rwd` permission on notebook) | `fs rm --path "<hpath>"` — see Danger Drill below |
+
+All commands take `--profile <name>` if `SIYUAN_PROFILE` is set. All read commands take `--json` so output can be parsed.
+
+## 5. Three Hard Rules
+
+### Rule 1 — Whole-page rewrites use `fs write --overwrite`
+
+Any time the new content spans more than one block (multiple paragraphs, frontmatter-equivalent + body, any list/table/code block alongside prose), use `fs write --overwrite`. **Never use `block update` for multi-line content** — it silently truncates at the first newline of the `--data` argument.
+
+### Rule 2 — Incremental log appends use `block append --data-type markdown`
+
+`block append` is for adding new blocks under a document; `fs write --overwrite` for the log document would erase history. Cache the log document id in `/<notebook>/_meta/manifest._meta.cached_doc_ids.log` after the first `document lookup` so subsequent appends are one CLI call.
+
+### Rule 3 — Frontmatter is double-written
+
+Keep YAML frontmatter at the top of every wiki document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document set_attr` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) hit the index without reading any page body.
+
+```yaml
+---
+title: Transformer Architecture
+category: concepts
+tags: [ml, architecture]
+summary: Self-attention based seq2seq architecture, dominant since 2017.
+base_confidence: 0.85
+lifecycle: reviewed
+tier: core
+created: 2024-03-15T10:30:00Z
+updated: 2024-03-15T10:30:00Z
+---
+```
+
+→ also call:
+
+```
+document set_attr --hpath "/<notebook>/concepts/transformer-architecture" \
+  --attrs-json '{
+    "custom-title": "Transformer Architecture",
+    "custom-category": "concepts",
+    "custom-tags": "ml,architecture",
+    "custom-summary": "Self-attention based seq2seq architecture, dominant since 2017.",
+    "custom-base-confidence": "0.85",
+    "custom-lifecycle": "reviewed",
+    "custom-tier": "core",
+    "custom-updated": "2024-03-15T10:30:00Z"
+  }'
+```
+
+Skills SHOULD batch the `set_page_attrs` call right after `write_page` so the two writes appear atomic to subsequent reads.
+
+## 6. Danger Drill
+
+Before invoking any of these primitives — `delete_page` (`fs rm`), `move_page` / `archive_subtree` (`document move`), `find_replace` across the notebook, or `tag remove` — the skill MUST:
+
+1. **Restate the impact** in one sentence: "I will delete `/<notebook>/_archives/2024-01-01/` and its 23 child documents, freeing tag references X, Y, Z."
+2. **Wait for explicit user approval** before executing. Never execute destructive primitives without confirmation, even when the skill was invoked with a phrase that seemed to authorize it ("clean up old archives" is not a delete authorization — it is a request to propose a cleanup).
+3. **Refuse to proceed** if the notebook permission mode is not `rwd`. Run `notebook list --json` and inspect the `dueLicense`/`access` field; if `d` is missing, error out with: "Notebook `<name>` does not grant delete permission. Update permissions in SiYuan settings before retrying."
+
+`search find_replace` deserves a special note: even with `--dry-run`, the agent should first run `search fulltext` to list hits and surface them to the user; `find_replace` itself is the second step.
+
+## 7. Index Eventual Consistency
+
+SiYuan's full-text and SQL indexes are eventually consistent with `fs write`. **Right after a write, do not trust `search fulltext` to find the new content.** If a skill needs to verify a write succeeded, it should:
+
+- `fs read --path "<just-written-hpath>"` and check the body — this is direct, synchronous, and authoritative.
+- Or `document lookup --hpath "<just-written-hpath>"` and check that an id is returned.
+
+Wait until the next skill invocation (typically seconds later) for index-based queries (`search fulltext`, `search query_sql`, `search get_backlinks`) to reflect the new state.
+
+## 8. Page Template
+
+When creating a new wiki page, use this body structure (and remember to mirror the same fields via `set_page_attrs`):
 
 ```markdown
 ---
@@ -197,7 +329,7 @@ Things that are unresolved or need more sources.
 - [[references/attention-is-all-you-need]] — Original paper
 ```
 
-## Provenance Markers
+## 9. Provenance Markers
 
 Every claim on a wiki page has one of three provenance states. Mark them inline so the reader (and future ingest passes) can tell signal from synthesis.
 
@@ -216,7 +348,7 @@ Example:
 ```
 
 **Why this syntax:**
-- `^[...]` is footnote-adjacent in Obsidian — renders cleanly and never collides with `[[wikilinks]]`.
+- `^[...]` is footnote-adjacent — renders cleanly in SiYuan and never collides with `[[wikilinks]]`.
 - Inline (suffix) so a single bullet stays a single bullet.
 - Default = extracted means existing pages without markers stay valid.
 
@@ -231,27 +363,21 @@ provenance:
 
 These are best-effort numbers written by the ingest skill at create/update time. `wiki-lint` recomputes them and flags drift. The block is optional — pages without it are treated as fully extracted by convention.
 
-## Typed Relationships
+## 10. Typed Relationships
 
 Plain `[[wikilinks]]` in page bodies carry no semantic weight — they indicate "related to" but not *how*. The optional `relationships:` frontmatter block adds typed, directional edges to the knowledge graph.
 
-### The `relationships:` block
-
 ```yaml
 relationships:
-  - target: "[[Transformer Architecture]]"
+  - target: "[[concepts/transformer-architecture]]"
     type: extends
-  - target: "[[LSTM]]"
+  - target: "[[concepts/lstm]]"
     type: contradicts
-  - target: "[[Attention Mechanism]]"
+  - target: "[[concepts/attention-mechanism]]"
     type: implements
 ```
 
-Each entry has two required fields:
-- `target` — a wikilink (using the same format as `SIYUAN_LINK_FORMAT`) to the related page
-- `type` — one of the allowed semantic types below
-
-### Allowed relationship types
+Each entry has two required fields: `target` (a wikilink) and `type` (one of the allowed semantic types below).
 
 | Type | Meaning | Example |
 |---|---|---|
@@ -263,36 +389,28 @@ Each entry has two required fields:
 | `replaces` | This page supersedes or deprecates the target | GPT-4 replaces GPT-3 |
 | `related_to` | Catch-all: related but no stronger directional type applies | Concept A is related to Concept B |
 
-### Rules
-
-- **Optional field** — omit the block entirely if no typed relationships are known. Untagged wikilinks remain valid and are treated as `related_to` by `wiki-export`.
-- **Don't duplicate** — if `[[foo]]` already appears as an inline wikilink, the `relationships:` entry just enriches it with a type; it is not a second link.
-- **Direction matters** — the page declaring the entry is the *source*; `target` is the destination. Only declare relationships from this page's perspective.
-- **Don't fabricate** — only add a typed entry when the source material makes the relationship direction and type clear. When in doubt, use `related_to` or omit.
+Rules: optional field; don't duplicate an inline wikilink; direction is page-as-source → target; don't fabricate. When in doubt, use `related_to` or omit.
 
 Skills that read `relationships:`: `wiki-export` (emits typed edges), `cross-linker` (writes typed entries when inferring links), `wiki-query` (may surface type in answers).
 
-## Confidence and Lifecycle
+## 11. Confidence and Lifecycle
 
 Every page carries two orthogonal trust signals plus an optional supersession link.
 
-### Required fields
-
 ```yaml
-base_confidence: 0.65          # [0.0, 1.0] — time-independent quality estimate. Stored once, recomputed on content change.
+base_confidence: 0.65          # [0.0, 1.0] — time-independent quality estimate.
 lifecycle: draft               # draft | reviewed | verified | disputed | archived
-lifecycle_changed: 2024-03-15  # ISO date of last state transition
-# lifecycle_reason: "..."      # optional free-text — why the state changed; surfaced by wiki-query
+lifecycle_changed: 2024-03-15
+# lifecycle_reason: "..."      # optional free-text — why the state changed
 # superseded_by: "[[new-page]]" # wikilink; only when lifecycle=archived
 ```
 
-`lifecycle_reason` and `superseded_by` are optional. Never fabricate them.
+These are also mirrored as `custom-base-confidence`, `custom-lifecycle`, `custom-lifecycle-changed`, `custom-superseded-by` so `wiki-query` can filter by lifecycle in pure SQL.
 
 ### Confidence formula
 
 ```
 base_confidence = source_count_score * 0.5 + source_quality_score * 0.5
-
 source_count_score   = min(distinct_source_ids / 3, 1.0)
 source_quality_score = avg(quality score per distinct source_id)
 ```
@@ -312,7 +430,7 @@ source_quality_score = avg(quality score per distinct source_id)
 | `unknown` | 0.4 | catch-all |
 | `llm_generated` | 0.3 | LLM self-reflections |
 
-**A `source_id`** is a stable per-source identifier — prevents counting three copies of the same blog as three distinct sources:
+**source_id** is a stable per-source identifier — prevents counting three copies of the same blog as three distinct sources:
 
 | Source type | source_id rule |
 |---|---|
@@ -349,105 +467,93 @@ Five states. **`stale` is not a state** — it is a computed overlay: `is_stale 
 | `disputed` | Manual edit only | Overrides every state except `archived` in display |
 | `archived` | Manual edit, or ingest skill setting `superseded_by` | Terminal |
 
-Only ingest skills set `draft`. All other transitions require a human editor. Update `lifecycle_changed` whenever the state changes.
+Only ingest skills set `draft`. All other transitions require a human editor. Update `lifecycle_changed` (and the corresponding `custom-lifecycle-changed` attr) whenever the state changes.
 
-## Importance Tiering
+## 12. Importance Tiering
 
-The `tier:` field controls which pages get updated on each ingest pass and their priority in retrieval. As wikis grow, re-reading every page on every ingest wastes tokens — tiering lets ingest and query skills focus effort where it matters most.
-
-### Three tiers
+The `tier:` field controls which pages get updated on each ingest pass and their priority in retrieval.
 
 | Tier | Meaning | Ingest behavior | Query priority |
 |---|---|---|---|
-| `core` | Load-bearing pages — many other pages depend on them (high incoming-link count or bridge position). Always worth updating. | Always update if the source is even marginally relevant | Surfaced first in index and full-read passes |
+| `core` | Load-bearing pages — many other pages depend on them. Always worth updating. | Always update if the source is even marginally relevant | Surfaced first in index and full-read passes |
 | `supporting` *(default)* | Standard wiki pages with moderate connectivity | Update when the source has clear new claims for this page | Standard priority |
 | `peripheral` | Low-connectivity pages — rarely linked, narrowly scoped | Skip unless the source is *primarily* about this topic | Last resort; skipped when trimming to context budget |
 
 ### Assignment rules
 
 - **New pages:** default to `tier: supporting`
-- **Promote to `core`:** when a page accumulates ≥5 incoming wikilinks **or** is flagged as a bridge by `wiki-status` insights mode
+- **Promote to `core`:** when a page accumulates ≥5 incoming wikilinks (computed via `search get_backlinks`) **or** is flagged as a bridge by `wiki-status` insights mode
 - **Demote to `peripheral`:** when a page has ≤1 incoming link and hasn't been updated in 90+ days
-- **Human override always wins** — edit `tier:` manually to lock a page at any level
-- Existing pages without `tier:` are treated as `supporting` (backward compatible — no migration needed)
+- **Human override always wins** — edit `tier:` (and re-run `set_page_attrs`) manually to lock a page at any level
+- Existing pages without `tier:` are treated as `supporting` (backward compatible)
 
 ### Who manages tier
 
-- `wiki-ingest` reads `tier:` to decide whether to update a page on the current pass
-- `wiki-query` uses `tier:` to order candidates in the index pass and trim to context budget
+- `wiki-ingest` reads `custom-tier` to decide whether to update a page on the current pass
+- `wiki-query` uses `custom-tier` to order candidates in the index pass and trim to context budget
 - `wiki-status` insights mode computes graph metrics and **suggests** tier assignments — it never writes them automatically
-- `wiki-lint` flags missing `tier:` on newly created pages (Phase 2 enforcement, same timeline as `base_confidence`)
+- `wiki-lint` flags missing `tier` on newly created pages
 
-## Retrieval Primitives
+## 13. Retrieval Primitives (read-side cost ladder)
 
-Reading the vault is the dominant cost of every read-side skill. Use the cheapest primitive that can answer the question and **escalate only when the cheaper one is insufficient**. Any skill that needs content from the vault should follow this table rather than jumping straight to full-page reads.
+Reading the notebook is the dominant cost of every read-side skill. Use the cheapest primitive that can answer the question and **escalate only when the cheaper one is insufficient**. Any skill that needs content from the wiki should follow this table rather than jumping straight to `read_page`.
 
 | Need | Primitive | Relative cost |
 |---|---|---|
-| Does a page exist? What's its title/category/tags? | Read `index.md`; `Grep` frontmatter blocks (scope with a pattern that targets `^---` blocks at file heads) | **Cheapest** |
-| 1–2 sentence preview of a page | Read the `summary:` field in its frontmatter | **Cheap** |
-| A specific claim or section inside a page | `Grep -A <n> -B <n> "<term>" <file>` — returns only the matching lines plus context | **Medium** |
-| Whole-page content | `Read <file>` | **Expensive** — last resort |
-| Relationships across pages | `Grep "\[\[.*?\]\]"` across the vault, or walk wikilinks from a known page | Case-by-case |
+| Does a page exist? What's its title/category/tags/summary? | `query_sql "SELECT id, hpath, ial FROM blocks WHERE type='d' AND box='<notebook>' AND hpath LIKE '/concepts/%'"` (parses `custom-*` out of the `ial` column) | **Cheapest** |
+| Page summary preview | Same SQL, project `custom-summary` from `ial` | **Cheap** |
+| All documents matching a tag | `query_sql "... WHERE ial LIKE '%custom-tags=...%'"` | **Cheap** |
+| Concept-level full-text search | `search_fulltext --query "..." --json` (BM25-style, server-side index) | **Medium** |
+| All backlinks to a page | `document lookup --hpath ...` then `search get_backlinks --id <id> --mode both --json` | **Medium** |
+| A specific section of a page | `fs read --path "..." --page <n> --page-size 4000 --json` (paginate to limit cost) | **Medium-expensive** |
+| Whole-page content | `fs read --path "..." --page 1 --page-size 8000 --json` | **Expensive — last resort** |
+| Wikilink graph traversal | Walk `get_backlinks` from a known page; combine with `query_sql` for outgoing links | Case-by-case |
 
-**The rule:** escalate only when the cheaper primitive can't answer the question. If you can answer from `summary:` fields alone, don't read page bodies. If a grepped section with `-A 10 -B 2` gives you the claim, don't read the whole page. A 500-line page opened to read 15 lines is 485 lines of wasted tokens.
+**The rule:** escalate only when the cheaper primitive can't answer the question. If you can answer from `custom-summary` alone, don't read page bodies. If `search_fulltext` returns the right snippet, don't read the whole page.
 
-**Why this matters:** a 20-page vault lets you get away with full-vault scans. A 200-page vault does not. The primitives above are how the skills framework scales to large vaults without a database.
+**Why this matters:** SiYuan's index keeps query cost roughly flat as the notebook grows from 20 documents to 2000. Skills that bypass the index (e.g. read-everything-then-grep loops) regress that property. The primitives above are how the framework scales.
 
-Skills that consume this table: `wiki-query`, `cross-linker`, `wiki-lint`, `wiki-status` (insights mode). Any new skill that reads the vault should cite this section rather than reinvent the pattern.
+Skills that consume this table: `wiki-query`, `cross-linker`, `wiki-lint`, `wiki-status` (insights mode). Any new skill that reads the wiki should cite this section rather than reinvent the pattern.
 
-## QMD Index Freshness
-
-QMD is an optional search index layered on top of the vault. The markdown vault is the source of truth. Any skill that writes wiki markdown should refresh QMD after the vault write completes, but only when `QMD_WIKI_COLLECTION` is configured and the local QMD transport is available. If QMD refresh fails, keep the vault changes and report the QMD status separately.
-
-Use the cheapest verification path that proves the new content is visible: `qmd update`, `qmd embed` only if vectors are stale or missing, then a targeted `qmd get` or `qmd ls` check for one written page or the collection root. Read-only skills should not refresh QMD.
-
-## Core Principles
+## 14. Core Principles
 
 1. **Compile, don't retrieve.** The wiki is pre-compiled knowledge. When you ingest a source, update every relevant page — don't just create a summary of the source.
-
 2. **Compound over time.** Each ingest should make the wiki smarter, not just bigger. Merge new information into existing pages, resolve contradictions, strengthen cross-references.
-
 3. **Provenance matters.** Every claim should trace to a source. When updating a page, note which source prompted the update.
-
 4. **Mark inferences.** Default sentences are extracted. Mark synthesized claims with `^[inferred]` and contested claims with `^[ambiguous]`. A wiki that hides its guessing rots silently; one that marks it stays trustworthy.
-
 5. **Human curates, LLM maintains.** The human decides what sources to add and what questions to ask. The LLM handles the bookkeeping — updating cross-references, maintaining consistency, noting contradictions.
+6. **SiYuan is the viewer.** The user browses and explores the wiki in SiYuan. Everything must be valid SiYuan markdown with working `[[wikilinks]]`. Frontmatter stays in the body for migration safety; `custom-*` attributes mirror it for index queries.
+7. **The CLI is the only gate.** Every read and every write goes through `siyuan-sisyphus`. No raw filesystem access against the notebook.
 
-6. **Obsidian is the IDE.** The user browses and explores the wiki in Obsidian. Everything must be valid Obsidian markdown with working wikilinks.
+## 15. Link Format
 
-## Link Format
-
-All internal links connecting wiki pages are controlled by `SIYUAN_LINK_FORMAT` from the resolved config (default: `wikilink`).
+All internal links between wiki pages are controlled by `SIYUAN_LINK_FORMAT` from the resolved config (default: `wikilink`).
 
 | Setting | Syntax | Example |
 |---|---|---|
-| `wikilink` *(default)* | `[[path/to/page]]` or `[[path/to/page\|display text]]` | `[[concepts/foo\|foo]]` |
-| `markdown` | `[display text](relative/path.md)` | `[foo](../concepts/foo.md)` |
+| `wikilink` *(default)* | `[[hpath/to/page]]` or `[[hpath/to/page\|display text]]` | `[[concepts/foo\|foo]]` |
+| `markdown` | `[display text](relative/path)` | `[foo](../concepts/foo)` |
 
-### Generating markdown-format links
+SiYuan parses `[[wikilink]]` markdown natively; the link target is resolved by hpath. No `.md` extension because SiYuan documents are not files on disk.
 
 When `SIYUAN_LINK_FORMAT=markdown`:
-1. Compute the path from the **current file's directory** to the **target `.md` file** using `..` to climb up as needed.
+1. Compute the path from the **current document's hpath** to the **target document's hpath** using `..` to climb up as needed.
 2. Use the page title or a natural phrase as display text.
-3. Always include the `.md` extension.
+3. Do **not** include `.md` — SiYuan documents have no file extension at the markdown layer.
 
-| Current file | Target | Relative link |
+| Current hpath | Target hpath | Relative link |
 |---|---|---|
-| `index.md` | `concepts/foo.md` | `[foo](concepts/foo.md)` |
-| `concepts/foo.md` | `entities/bar.md` | `[bar](../entities/bar.md)` |
-| `projects/my-project/my-project.md` | `concepts/foo.md` | `[foo](../../concepts/foo.md)` |
-| `projects/my-project/concepts/arch.md` | `entities/bar.md` | `[bar](../../../entities/bar.md)` |
+| `/<notebook>/index` | `/<notebook>/concepts/foo` | `[foo](concepts/foo)` |
+| `/<notebook>/concepts/foo` | `/<notebook>/entities/bar` | `[bar](../entities/bar)` |
+| `/<notebook>/projects/my-project/my-project` | `/<notebook>/concepts/foo` | `[foo](../../concepts/foo)` |
 
-The `[[path\|display text]]` wikilink form maps to `[display text](relative/path.md)` in Markdown mode.
-
-**Scope:** this setting affects only newly written or updated links. Existing vault content is never automatically migrated — users who want to convert old links can run the `cross-linker` or `wiki-lint` skill.
+**Scope:** this setting affects only newly written or updated links. Existing notebook content is never automatically migrated — users who want to convert old links can run the `cross-linker` or `wiki-lint` skill.
 
 Every write skill reads `SIYUAN_LINK_FORMAT` from config before generating links and applies the correct format.
 
-## Config Resolution Protocol
+## 16. Config Resolution Protocol
 
-**All skills must resolve config using this algorithm — do not hard-code `.env` or `~/.siyuan-wiki/config` directly.** This ensures single-vault, multi-vault, project-local, and VPS setups all work correctly.
+**All skills must resolve config using this algorithm — do not hard-code `.env` or `~/.siyuan-wiki/config` directly.** This ensures single-notebook, multi-notebook, project-local, and remote-SiYuan setups all work correctly.
 
 ### Resolution order
 
@@ -467,60 +573,77 @@ find_config() {
 }
 ```
 
-### Vault-scoped state
+### Preflight (mandatory for write-class skills)
 
-Skills that write runtime state (e.g. `daily-update`) must scope that state to the resolved vault, not to a global path. Use:
+After resolving config, every write-class skill (anything that calls `fs write`, `block append`, `document set_attr`, `document move`, `fs rm`) MUST run preflight unless `SIYUAN_PRECHECK=false`:
 
 ```
-VAULT_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null || md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" | cut -c1-8)
-STATE_DIR="$HOME/.siyuan-wiki/state/$VAULT_ID"
+siyuan-sisyphus --version
+siyuan-sisyphus notebook list --json
+```
+
+Both must succeed and the resolved `SIYUAN_NOTEBOOK_NAME` must appear in the notebook list. On failure, halt and point the user at the `siyuan-sisyphus` skill's `references/system-config.md`. **Do not silently fall back to filesystem writes** — that would create files outside the notebook.
+
+### Notebook-scoped state
+
+Skills that write runtime state (e.g. `daily-update`) must scope that state to the resolved notebook, not to a global path:
+
+```
+NOTEBOOK_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null | cut -c1-8 || md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" | cut -c1-8)
+STATE_DIR="$HOME/.siyuan-wiki/state/$NOTEBOOK_ID"
 ```
 
 ### Standard "Before You Start" block
 
 Every skill's setup section should read:
 
-> **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_NAME` and any tool-specific path overrides.
+> **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_NAME` and any tool-specific path overrides. Then run `siyuan-sisyphus --version` and `notebook list --json`; halt on failure.
 
-## Environment Variables
+## 17. Environment Variables
 
-The wiki is configured through environment variables (see `.env.example`). The only required variable is the vault path — everything else has sensible defaults.
+The wiki is configured through environment variables (see `.env.example`). The only required variable is the notebook name — everything else has sensible defaults.
 
-- `SIYUAN_NOTEBOOK_NAME` — Where the wiki lives **(required)**
-- `SIYUAN_SOURCES_DIR` — Where raw source documents are
-- `SIYUAN_CATEGORIES` — Comma-separated list of categories
+- `SIYUAN_NOTEBOOK_NAME` — Where the wiki lives **(required, notebook NAME, not path)**
+- `SIYUAN_SOURCES_DIR` — Filesystem source directories with documents to ingest
+- `SIYUAN_CATEGORIES` — Comma-separated list of category subtrees
+- `SIYUAN_MAX_PAGES_PER_INGEST` — Max pages updated per ingest (default 15)
+- `SIYUAN_PROFILE` — Override `siyuan-sisyphus` profile (multi-notebook workflows)
+- `SIYUAN_PRECHECK` — Run preflight before write-class skills (default `true`)
+- `SIYUAN_LINK_FORMAT` — Internal link syntax: `wikilink` (default) or `markdown`
+- `SIYUAN_RAW_DIR` — Subtree path for unprocessed captures (default `_raw`)
 - `CLAUDE_HISTORY_PATH` — Where to find Claude conversation data
 - `CODEX_HISTORY_PATH` — Where to find Codex session data
 - `HERMES_HOME` — Where to find Hermes agent data
 - `OPENCLAW_HOME` — Where to find OpenClaw data
 - `COPILOT_HISTORY_PATH` — Where to find Copilot session data
-- `SIYUAN_LINK_FORMAT` — Internal link syntax: `wikilink` (default) or `markdown`
-- `WIKI_TOKEN_WARN_THRESHOLD` — Emit a warning in `wiki-status` when the full-wiki token estimate exceeds this value (default: `100000`). Set to `0` to disable. See `wiki-status` for the token footprint report.
-- `WIKI_STAGED_WRITES` — When `true`, all LLM-written pages go to `_staging/<category>/` for human review before promotion. See `wiki-setup` and `wiki-stage-commit` for details.
+- `WIKI_TOKEN_WARN_THRESHOLD` — Warning threshold in `wiki-status` for full-notebook token estimate (default `100000`; `0` to disable)
+- `WIKI_STAGED_WRITES` — When `true`, all LLM-written pages go to `/<notebook>/_staging/<category>/` for human review before promotion. See `wiki-setup` and `wiki-stage-commit` for details.
 
-No API keys are needed — the agent running these skills already has LLM access built in.
+No API keys are needed in `.env` — `siyuan-sisyphus` reads the SiYuan API endpoint from its own profile (`~/.config/siyuan-sisyphus/config.toml`).
 
-## Modes of Operation
+## 18. Modes of Operation
 
 The wiki supports three ingest modes:
 
 | Mode | When to use | What happens |
 |---|---|---|
 | **Append** | Small delta, incremental updates | Compute delta via manifest, ingest only new/modified sources |
-| **Rebuild** | Major drift, fresh start needed | Archive current wiki to `_archives/`, clear, reprocess all sources |
-| **Restore** | Need to go back | Bring back a previous archive |
+| **Rebuild** | Major drift, fresh start needed | `archive_subtree` current category subtrees into `/<notebook>/_archives/<timestamp>/`, clear, reprocess all sources |
+| **Restore** | Need to go back | `move_page` documents from a previous archive subtree back to root |
 
-Use `wiki-status` to see the delta and get a recommendation. Use `wiki-rebuild` for archive/rebuild/restore operations.
+Use `wiki-status` to see the delta and get a recommendation. Use `wiki-rebuild` for archive/rebuild/restore operations. **All three modes use `document move`, never `fs rm`** — nothing is ever deleted, only relocated under `_archives/`.
 
-## Reference
+## 19. Reference
 
 For details on specific operations, see the companion skills:
+
 - **wiki-status** — Audit what's ingested, compute delta, recommend append vs rebuild
-- **wiki-rebuild** — Archive current wiki, rebuild from scratch, or restore from archive
+- **wiki-rebuild** — Archive current docs, rebuild from scratch, or restore from archive
 - **wiki-ingest** — Distill source documents into wiki pages
-- **claude-history-ingest** — Ingest Claude conversation history
-- **codex-history-ingest** — Ingest Codex CLI session history
-- **data-ingest** — Ingest any raw text data
-- **wiki-query** — Answer questions against the wiki
+- **wiki-query** — Answer questions against the wiki using the cost ladder above
 - **wiki-lint** — Audit and maintain wiki health
-- **wiki-setup** — Initialize a new vault
+- **wiki-setup** — Initialize a new notebook
+- **claude-history-ingest** / **codex-history-ingest** / **hermes-history-ingest** / **openclaw-history-ingest** / **copilot-history-ingest** / **pi-history-ingest** — Mine agent histories into wiki pages
+- **data-ingest** — Ingest any raw text data
+- **cross-linker** — Auto-discover and insert missing wikilinks (uses `query_sql` for candidate scan and `get_backlinks` for verification)
+- **tag-taxonomy** — Enforce consistent tag vocabulary across pages
