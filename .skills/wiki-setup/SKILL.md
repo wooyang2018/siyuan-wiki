@@ -1,75 +1,110 @@
 ---
 name: wiki-setup
 description: >
-  Initialize a new Obsidian wiki vault with the correct structure, special files, and configuration.
-  Use this skill when the user wants to set up a new wiki from scratch, initialize the vault structure,
-  create the .env file, or says things like "set up my wiki", "initialize obsidian", "create a new vault",
-  "get started with the wiki". Also use when the user needs to reconfigure their existing vault or
-  fix a broken setup.
+  Initialize a new SiYuan-backed wiki notebook with the correct structure,
+  special documents, and configuration. Use this skill when the user wants
+  to set up a new wiki from scratch, create a fresh notebook, configure
+  .env, or says things like "set up my wiki", "initialize my notebook",
+  "create a new wiki", "get started with the wiki". Also use when the user
+  needs to reconfigure their existing notebook or fix a broken setup.
 ---
 
-# Obsidian Setup — Vault Initialization
+# wiki-setup — SiYuan Notebook Initialization
 
-You are setting up a new Obsidian wiki vault (or repairing an existing one).
+You are setting up a new SiYuan-backed wiki (or repairing an existing one). All writes go through `siyuan-sisyphus`; never touch the SiYuan workspace directly on disk.
 
-## Step 1: Create .env
+## Step 0: Preflight
 
-If `.env` doesn't exist, create it from `.env.example`. Ask the user for:
+Before anything else:
 
-1. **Where should the vault live?** → `SIYUAN_NOTEBOOK_NAME`
-   - Default: `~/Documents/siyuan-wiki-vault`
-   - Must be an absolute path (after expansion)
+1. Resolve config per the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`. If neither exists, you'll create `.env` in Step 1.
+2. Run preflight (skip only if `SIYUAN_PRECHECK=false`):
+
+   ```
+   siyuan-sisyphus --version
+   siyuan-sisyphus notebook list --json
+   ```
+
+3. If either command fails, **halt** and tell the user: "siyuan-sisyphus is not reachable. Run `siyuan-sisyphus init` (or `siyuan-sisyphus config list`) to configure a profile, then re-run wiki-setup." Do not attempt any filesystem fallback.
+
+The JSON list of notebooks from step 2 is needed in Step 2 — capture it.
+
+## Step 1: Create or Update .env
+
+If `.env` doesn't exist, copy `.env.example` to `.env`. Then ask the user (one question at a time) and write the answers into `.env`:
+
+1. **Which SiYuan notebook should host the wiki?** → `SIYUAN_NOTEBOOK_NAME`
+   - This is the notebook NAME (e.g. `my-knowledge-base`), not a filesystem path.
+   - Show the user the notebook list captured in Step 0 and let them pick an existing one, or type a new name to create.
+   - If they type a name not in the list, mark it as "to be created in Step 2".
 
 2. **Where are your source documents?** → `SIYUAN_SOURCES_DIR`
-   - Can be multiple paths, comma-separated
-   - Default: `~/Documents`
+   - Filesystem paths, comma-separated. Sources are still read off the local filesystem; only the wiki itself lives in SiYuan.
+   - Default: empty (skip — the user can point at specific files later).
 
 3. **Want to import Claude history?** → `CLAUDE_HISTORY_PATH`
-   - Default: auto-discovers from `~/.claude`
-   - Set explicitly if Claude data is elsewhere
+   - Default: auto-discovers from `~/.claude`.
+   - Set explicitly if Claude data is elsewhere.
 
-4. **Have QMD installed?** → `QMD_WIKI_COLLECTION` / `QMD_PAPERS_COLLECTION` / `QMD_TRANSPORT`
-   - Optional. Enables semantic search in `wiki-query` and source discovery in `wiki-ingest`.
-   - Default to `QMD_TRANSPORT=mcp` unless the user wants the agent to call the local `qmd` CLI directly.
-   - If using CLI mode, set `QMD_CLI_SEARCH_MODE=quality` by default; suggest `balanced` if reranking is too slow.
-   - If unsure, skip for now — both skills fall back to `Grep` automatically.
-   - Install instructions: see `.env.example` (QMD section).
+4. **Token budget warning threshold?** → `WIKI_TOKEN_WARN_THRESHOLD`
+   - Default: `100000` (warn when full-notebook read would cost > 100K tokens).
+   - Set to `0` to disable. `wiki-status` shows a token footprint table and emits this warning automatically.
 
-5. **Token budget warning threshold?** → `WIKI_TOKEN_WARN_THRESHOLD`
-   - Default: `100000` (warn when full-wiki read would cost > 100K tokens)
-   - Set to `0` to disable the warning entirely
-   - `wiki-status` shows a token footprint table and emits this warning automatically
+5. **Enable staged writes?** → `WIKI_STAGED_WRITES`
+   - Default: unset / `false` (pages written directly to their final hpath).
+   - Set to `true` for team wikis, high-stakes domains, or any notebook where the human wants final say on every LLM-written page.
+   - When enabled, all new/updated pages land under `/<notebook>/_staging/<category>/` first; run `/wiki-stage-commit` to review and promote them.
 
-6. **Enable staged writes?** → `WIKI_STAGED_WRITES`
-   - Default: unset / `false` (pages written directly to their final location)
-   - Set to `true` for team wikis, high-stakes domains, or any vault where the human wants final say on every LLM-written page
-   - When enabled: all new/updated pages land in `_staging/` first; run `/wiki-stage-commit` to review and promote them
-   - `wiki-status` shows a "Staged writes pending" count when files are waiting
+Also write `~/.siyuan-wiki/config` with the same `SIYUAN_NOTEBOOK_NAME` so cross-project skills (`wiki-update` / `wiki-query`) work from anywhere.
 
-## Step 2: Create Vault Directory Structure
+## Step 2: Ensure the Notebook Exists
 
-```bash
-mkdir -p "$SIYUAN_NOTEBOOK_NAME"/{concepts,entities,skills,references,synthesis,journal,projects,_archives,_raw,_staging,.obsidian}
+Look up `SIYUAN_NOTEBOOK_NAME` in the JSON list from Step 0:
+
+- **If it exists**, verify the access level is `rwd` (read/write/delete). If `d` is missing, warn the user that destructive skills (`wiki-lint`, `wiki-rebuild`, `cross-linker`'s `find_replace`) will refuse to run until they grant delete permission.
+- **If it does not exist**, ask explicitly: "Notebook `<name>` does not exist. Should I create it?" On yes:
+
+  ```
+  siyuan-sisyphus notebook create --name "<SIYUAN_NOTEBOOK_NAME>"
+  ```
+
+Do not silently create notebooks — always confirm.
+
+## Step 3: Create the Subtree Skeleton
+
+SiYuan auto-creates parent documents when you `fs write` into a path that doesn't yet exist, so the cleanest way to seed the structure is to write one placeholder document per category. For each `cat` in `SIYUAN_CATEGORIES` (default: `concepts,entities,skills,references,synthesis,journal`), write a category index:
+
+```
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<cat>/_index" \
+  --markdown "# <Cat>\n\n*Pages in this category will be listed by wiki-ingest.*\n"
 ```
 
-- `.obsidian/` — Obsidian's own config. Creates vault recognition.
-- `projects/` — Per-project knowledge (populated during ingest).
-- `_archives/` — Stores wiki snapshots for rebuild/restore operations.
-- `_raw/` — Staging area for unprocessed drafts. Drop rough notes here; `wiki-ingest` will promote them to proper wiki pages and delete the originals.
-- `_staging/` — Review queue for LLM-written pages when `WIKI_STAGED_WRITES=true`. Pages here are not visible in Obsidian's graph until promoted via `/wiki-stage-commit`.
+Also seed the special subtrees:
 
-## Step 3: Create Special Files
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/projects/_index"  --markdown "# Projects\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_archives/_index" --markdown "# Archives\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_raw/_index"      --markdown "# Raw / Staging Inbox\n\n*Drop rough notes via fs write into this subtree; the next wiki-ingest run will promote them.*\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_staging/_index"  --markdown "# Staging\n\n*Review queue for LLM-written pages when WIKI_STAGED_WRITES=true. Promote via /wiki-stage-commit.*\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/_index"     --markdown "# Meta\n"
+```
 
-### index.md
+Skip any path whose document already exists (an existing `_index` is harmless — leave it).
 
-```markdown
+## Step 4: Create Special Documents
+
+### `/<notebook>/index`
+
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "$(cat <<'EOF'
 ---
 title: Wiki Index
 ---
 
 # Wiki Index
 
-*This index is automatically maintained. Last updated: TIMESTAMP*
+*This index is automatically maintained. Last updated: <TIMESTAMP>*
 
 ## Concepts
 
@@ -84,26 +119,32 @@ title: Wiki Index
 ## Synthesis
 
 ## Journal
+EOF
+)"
 ```
 
-### log.md
+### `/<notebook>/log`
 
-```markdown
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/log" --overwrite --markdown "$(cat <<'EOF'
 ---
 title: Wiki Log
 ---
 
 # Wiki Log
 
-- [TIMESTAMP] INIT vault_path="SIYUAN_NOTEBOOK_NAME" categories=concepts,entities,skills,references,synthesis,journal
+- [<TIMESTAMP>] INIT notebook="<SIYUAN_NOTEBOOK_NAME>" categories=concepts,entities,skills,references,synthesis,journal
+EOF
+)"
 ```
 
-### hot.md
+### `/<notebook>/hot`
 
-```markdown
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "$(cat <<'EOF'
 ---
 title: Hot Cache
-updated: TIMESTAMP
+updated: <TIMESTAMP>
 ---
 
 # Hot Cache
@@ -112,7 +153,7 @@ updated: TIMESTAMP
 
 ## Recent Activity
 
-- [TIMESTAMP] INIT — vault created at SIYUAN_NOTEBOOK_NAME
+- [<TIMESTAMP>] INIT — notebook `<SIYUAN_NOTEBOOK_NAME>` initialized
 
 ## Active Threads
 
@@ -125,58 +166,90 @@ updated: TIMESTAMP
 ## Flagged Contradictions
 
 *None yet.*
+EOF
+)"
 ```
 
-## Step 4: Create .obsidian Configuration
+### `/<notebook>/_meta/manifest`
 
-Create minimal Obsidian config for a good out-of-box experience:
+The manifest body is JSON wrapped in a fenced code block so it's both human-inspectable in SiYuan and machine-parseable by every other skill. Initial content:
 
-### .obsidian/app.json
+````
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" --overwrite --markdown '# Manifest
+
 ```json
 {
-  "strictLineBreaks": false,
-  "showFrontmatter": false,
-  "defaultViewMode": "preview",
-  "livePreview": true
+  "version": 1,
+  "notebook": "<SIYUAN_NOTEBOOK_NAME>",
+  "created": "<TIMESTAMP>",
+  "sources": {},
+  "_meta": {
+    "cached_doc_ids": {}
+  }
 }
 ```
+'
+````
 
-### .obsidian/appearance.json
-```json
-{
-  "baseFontSize": 16
-}
+After writing, look up and cache the document ids of `/index`, `/log`, `/hot`, and `/_meta/manifest`:
+
+```
+siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/log"
+…
 ```
 
-## Step 5: Recommend Obsidian Plugins
+Update `/_meta/manifest` so `_meta.cached_doc_ids` looks like `{"log": "<id>", "index": "<id>", "hot": "<id>", "manifest": "<id>"}`. This saves a `document lookup` call on every subsequent ingest.
 
-Tell the user about these recommended community plugins (they install manually):
+### `/<notebook>/_meta/taxonomy`
 
-1. **Dataview** — Query page metadata, create dynamic tables. Essential for a wiki.
-2. **Graph Analysis** — Enhanced graph view for exploring connections.
-3. **Templater** — If they want to create pages manually using templates.
-4. **Obsidian Git** — Auto-backup the vault to a git repo.
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy" --overwrite --markdown "# Taxonomy\n\n*Controlled tag vocabulary. Owned by tag-taxonomy skill.*\n"
+```
+
+## Step 5: Mirror Frontmatter into Custom Attributes
+
+For `index`, `log`, `hot`, `manifest`, run:
+
+```
+siyuan-sisyphus document set-attr \
+  --id <doc-id> \
+  --attrs-json '{"custom-title":"<title>","custom-system":"true","custom-updated":"<TIMESTAMP>"}'
+```
+
+`custom-system=true` lets `wiki-status` and `wiki-lint` exclude these from page counts and freshness checks.
 
 ## Step 6: Verify Setup
 
-Run a quick sanity check:
-- [ ] Vault directory exists with: `concepts/`, `entities/`, `skills/`, `references/`, `synthesis/`, `journal/`, `projects/`, `_archives/`, `_raw/`
-- [ ] `index.md` exists at vault root
-- [ ] `log.md` exists at vault root
-- [ ] `hot.md` exists at vault root
-- [ ] `.env` has `SIYUAN_NOTEBOOK_NAME` set
-- [ ] `.obsidian/` directory exists
-- [ ] `_staging/` directory exists (required even when `WIKI_STAGED_WRITES` is not set — created on setup for future use)
-- [ ] Source directories (if configured) exist and are readable
+Run a sanity check via `siyuan-sisyphus`:
 
-Report the results and tell the user they can now:
-1. Open the vault in Obsidian (File → Open Vault → select the directory)
-2. Run `wiki-status` to see what's available to ingest
-3. Run `wiki-ingest` to add their first sources
-4. Run `claude-history-ingest` to mine their Claude conversations
-5. Run `codex-history-ingest` to mine their Codex sessions (if they use Codex)
-6. Run `wiki-status` again anytime to check the delta
+- [ ] `siyuan-sisyphus notebook list --json` includes `<SIYUAN_NOTEBOOK_NAME>`.
+- [ ] For each special doc (`index`, `log`, `hot`, `_meta/manifest`, `_meta/taxonomy`):
 
-## Optional: Refresh QMD After Setup
+  ```
+  siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/<doc>"
+  ```
+  returns a doc id.
+- [ ] For each category (`concepts`, `entities`, `skills`, `references`, `synthesis`, `journal`, `projects`, `_archives`, `_raw`, `_staging`):
 
-If `QMD_WIKI_COLLECTION` is configured and the local QMD CLI is available, run `qmd update` after the initial vault files exist so the fresh vault is immediately queryable. No embedding pass is usually needed at setup time because the vault starts empty, so a plain update is enough unless you have already populated pages.
+  ```
+  siyuan-sisyphus search query_sql --stmt "SELECT hpath FROM blocks WHERE type='d' AND hpath LIKE '/<cat>/%' LIMIT 1"
+  ```
+  returns at least one row (the `_index` placeholder).
+- [ ] `.env` has `SIYUAN_NOTEBOOK_NAME` set (and the value is the same as `~/.siyuan-wiki/config` if both exist).
+- [ ] Source directories from `SIYUAN_SOURCES_DIR` (if any) exist and are readable on the local filesystem.
+
+Report results and tell the user they can now:
+
+1. Open SiYuan and switch to the new notebook to confirm the structure.
+2. Run `wiki-status` to see what's available to ingest.
+3. Run `wiki-ingest` to add their first sources.
+4. Run `claude-history-ingest` to mine their Claude conversations.
+5. Run `codex-history-ingest` to mine their Codex sessions (if applicable).
+6. Run `wiki-status` again anytime to check the delta.
+
+## Notes vs. obsidian-wiki
+
+- No `mkdir` and no `.obsidian/` directory — SiYuan does not have a vault config dir, and notebook-level appearance is configured inside the SiYuan client.
+- No QMD setup — SiYuan's native `search fulltext` and `search query_sql` replace it.
+- No "open vault in Obsidian" step — the user navigates to the new notebook inside the SiYuan client.
+- `_index` placeholder documents are intentional. They give SiYuan a real document at each category root so subsequent `fs write` paths under that category resolve cleanly without ambiguity about whether the parent is a folder or a leaf document.
