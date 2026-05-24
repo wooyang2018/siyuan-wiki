@@ -101,7 +101,7 @@ Three hard rules:
 - Incremental log appends use `block append --data-type markdown`. Cache parent doc ids in `_meta/manifest` to skip repeated `document lookup` calls.
 - Frontmatter is double-written: YAML at the top of the document body (for migrations / human reads) **and** mirrored into `custom-*` attributes (for SQL/index queries).
 
-Before any destructive primitive (`fs rm`, `document move`, `find_replace`, `tag remove`), the skill must restate the impact and obtain user approval. Notebooks without `d` permission make destructive primitives error out rather than silently skip.
+Before any destructive primitive (`fs rm`, `fs mv`, `find_replace`, `tag remove`), the skill must restate the impact and obtain user approval. Notebooks without `d` permission make destructive primitives error out rather than silently skip.
 
 See `AGENTS.md` for the full primitive table and `.skills/llm-wiki/SKILL.md` for skill-by-skill rewrite notes.
 
@@ -111,7 +111,7 @@ See `AGENTS.md` for the full primitive table and `.skills/llm-wiki/SKILL.md` for
 
 - **Project-based organization.** Knowledge gets filed under `projects/<name>/` when project-specific, globally when not. Both are cross-referenced with `[[wikilinks]]` (SiYuan parses these natively).
 
-- **Archive and rebuild.** When the wiki drifts too far from sources, archive the whole thing (timestamped snapshot inside `/_archives/`, nothing lost) and rebuild from scratch. Or restore any previous archive via `document move`.
+- **Archive and rebuild.** When the wiki drifts too far from sources, archive the whole thing (timestamped snapshot inside `/_archives/`, nothing lost) and rebuild from scratch. Or restore any previous archive via `fs mv`.
 
 - **Multi-agent ingest.** Documents, PDFs, Claude Code history (`~/.claude`), Codex sessions (`~/.codex/`), Hermes memories (`~/.hermes/`), OpenClaw `MEMORY.md` and sessions (`~/.openclaw/`), Pi sessions (`~/.pi/agent/sessions/`), Windsurf data (`~/.windsurf`), ChatGPT exports, Slack logs, meeting transcripts, raw text. Dedicated skills for each plus a catch-all ingest skill for arbitrary text exports.
 

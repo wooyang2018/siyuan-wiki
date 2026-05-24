@@ -18,7 +18,7 @@ This project is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki
 
    The second command must return a JSON list of your notebooks. If it errors, fix the profile in `~/.config/siyuan-sisyphus/config.toml` before continuing — none of the skills will work until preflight passes.
 
-3. **A target notebook with `rwd` permissions** in SiYuan. Read-only or `rw` (no `d`) notebooks will block destructive primitives (`fs rm`, `document move`, etc.) used by `wiki-lint`, `cross-linker`, and `wiki-rebuild`. The skill will refuse to run rather than silently skip.
+3. **A target notebook with `rwd` permissions** in SiYuan. Read-only or `rw` (no `d`) notebooks will block destructive primitives (`fs rm`, `fs mv`, etc.) used by `wiki-lint`, `cross-linker`, and `wiki-rebuild`. The skill will refuse to run rather than silently skip.
 
 ## Quick Start
 
@@ -114,7 +114,7 @@ The framework tracks everything it ingests in a hidden manifest document at `/<n
 "Restore the old one"    → wiki-rebuild moves docs from /_archives/<timestamp>/ back to root
 ```
 
-Archives live under the document subtree `/<notebook>/_archives/<timestamp>/` with full snapshots. Nothing is ever deleted — `document move` shuffles, never `fs rm`.
+Archives live under the document subtree `/<notebook>/_archives/<timestamp>/` with full snapshots. Nothing is ever deleted — `fs mv` shuffles, never `fs rm`.
 
 ## Notebook Structure
 
@@ -186,7 +186,7 @@ No long-running scripts, no API keys baked in. The skills are markdown files tha
 2. Agent runs preflight: `siyuan-sisyphus --version` + `notebook list`.
 3. Agent reads `/<notebook>/_meta/manifest` (the JSON-in-fence document) to know what's already been done.
 4. Agent reads the relevant skill for instructions.
-5. Agent uses `siyuan-sisyphus` primitives (`fs read`, `fs write --overwrite`, `block append`, `document set_attr`, `document lookup`, `search fulltext`, `search query_sql`, `search get_backlinks`) to do the work.
+5. Agent uses `siyuan-sisyphus` primitives (`fs read`, `fs write --overwrite`, `block append`, `document set-attr`, `document lookup`, `search fulltext`, `search query_sql`, `search get_backlinks`) to do the work.
 6. Agent rewrites `/_meta/manifest` to track what it did, appends a line to `/log`, rewrites `/index` and `/hot`.
 7. Output: SiYuan documents with markdown body + custom attributes mirroring frontmatter, connected by `[[wikilinks]]`.
 

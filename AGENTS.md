@@ -13,25 +13,25 @@ Concept mapping vs. the original Obsidian framework:
 | `$VAULT` filesystem path | notebook by name | `notebook list` / `notebook open` |
 | Folder under vault (`concepts/`) | document subtree (`/concepts/<page>`) | `fs write --path "/<notebook>/concepts/<slug>" --markdown ...` (auto-creates parents) |
 | Markdown page on disk | SiYuan document (one root block) | `fs write --overwrite` (whole file) / `block append` (incremental) |
-| YAML frontmatter | document custom attributes (`custom-*`) | `document set_attr --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
+| YAML frontmatter | document custom attributes (`custom-*`) | first `document lookup --notebook "<notebook>" --hpath "/<hpath>"` to get doc id, then `document set-attr --id <doc-id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
 | `[[wikilink]]` text | block reference OR plain `[[wikilink]]` text | SiYuan parses `[[wikilink]]` markdown natively when the link target document exists |
-| Backlinks (Grep `\[\[X\]\]`) | server-maintained backlink index | `search get_backlinks --id <docId> --mode both --json` |
+| Backlinks (Grep `\[\[X\]\]`) | server-maintained backlink index | `document lookup --notebook "<notebook>" --hpath "/<hpath>"` then `search get_backlinks --id <docId> --mode both` |
 | `index.md` | fixed-path document `/<notebook>/index` | `fs write --overwrite` |
 | `log.md` | fixed-path document `/<notebook>/log` | `block append --parent-id <docId> --data-type markdown` |
 | `hot.md` | fixed-path document `/<notebook>/hot` | `fs write --overwrite` |
 | `.manifest.json` | hidden document `/<notebook>/_meta/manifest`, body wrapped in ` ```json ... ``` ` fence | `fs read` → strip fence → JSON parse → mutate → JSON serialize → wrap → `fs write --overwrite` |
 | `_raw/`, `_staging/`, `_archives/` | document subtrees with same names | `fs write --path "/<notebook>/_raw/<slug>" ...` |
-| QMD semantic search | native `search fulltext` + `search query_sql` | `search fulltext --query "..." --json` / `search query_sql "SELECT ..."` |
+| QMD semantic search | native `search fulltext` + `search query_sql` | `search fulltext --query "..."` / `search query_sql --stmt "SELECT … LIMIT 200"` |
 
 ## Write Protocol — three hard rules
 
 1. **Whole-page rewrites use `fs write --overwrite`.** Any time the new content spans more than one block (i.e. has multiple paragraphs, a frontmatter-equivalent attr block plus body, or any list/table/code block alongside prose), use `fs write --overwrite`. Never use `block update` for multi-line content — it silently truncates at the first newline.
 2. **Incremental log appends use `block append --data-type markdown`.** Cache the parent doc id in `_meta.cached_doc_ids` after the first `document lookup` so subsequent appends skip the lookup.
-3. **Frontmatter is double-written.** Keep YAML frontmatter at the top of the document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document set_attr` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) can hit the index without page reads.
+3. **Frontmatter is double-written.** Keep YAML frontmatter at the top of the document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document lookup` (to get the doc id) + `document set-attr --id <id> --attrs-json '{...}'` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) can hit the index without page reads.
 
 ## Danger Drill — restate before destructive ops
 
-Before invoking `fs rm`, `fs mv`, `document move`, `search find_replace`, or `tag remove`, the skill must restate the impact in one sentence and obtain user approval. If the notebook permission mode is not `rwd` (i.e. `d` is missing), destructive primitives must error out and tell the user to fix the permission before retrying.
+Before invoking `fs rm`, `fs mv`, `fs replace` (notebook-wide), `search find_replace`, or `tag remove`, the skill must restate the impact in one sentence and obtain user approval. The CLI itself flags `fs rm` and `fs mv` as "advanced · confirmation required" and prompts before executing. If the notebook permission mode is not `rwd` (i.e. `d` is missing), destructive primitives must error out and tell the user to fix the permission before retrying.
 
 ## Configuration
 
@@ -129,7 +129,7 @@ The main use case: you're working in some other project and want to sync knowled
 1. Resolve config to get `SIYUAN_NOTEBOOK_NAME` and run preflight.
 2. Scan the current project: README, source structure, git log, package metadata.
 3. Distill what's worth remembering (architecture decisions, patterns, trade-offs — not code listings).
-4. Call `fs write --path "/<notebook>/projects/<project-name>" --markdown ... --overwrite`, then `document set_attr` to mirror frontmatter into custom attributes.
+4. Call `fs write --path "/<notebook>/projects/<project-name>" --markdown ... --overwrite`, then `document lookup` + `document set-attr --id <id> --attrs-json '{...}'` to mirror frontmatter into custom attributes.
 5. `block append` to `/<notebook>/log`, `fs write --overwrite` to `/<notebook>/index` and `/<notebook>/_meta/manifest`.
 
 On repeat runs, it reads `last_commit_synced` from manifest custom attribute and only processes the delta via `git log <last_commit>..HEAD`.
@@ -138,8 +138,8 @@ On repeat runs, it reads `last_commit_synced` from manifest custom attribute and
 
 1. Resolve config to get `SIYUAN_NOTEBOOK_NAME` and run preflight.
 2. Cheap pass: `search query_sql "SELECT id, hpath, ial FROM blocks WHERE type='d' AND box='<notebook>' AND ial LIKE '%custom-tags=...%'"` — pulls titles/tags/summaries from the index without reading any page body.
-3. Only when the cheap pass cannot answer, `fs read --path "/<notebook>/<hpath>" --page 1 --page-size 8000` for full body.
-4. Backlinks/wikilink graph: `search get_backlinks --id <docId> --mode both --json` (replaces "Grep the entire vault for `\[\[X\]\]`").
+3. Only when the cheap pass cannot answer, `fs read --path "/<notebook>/<hpath>"` for full body. The CLI auto-paginates long documents.
+4. Backlinks/wikilink graph: `document lookup` + `search get_backlinks --id <docId> --mode both` (replaces "Grep the entire vault for `\[\[X\]\]`").
 5. Return a synthesized answer with `[[wikilink]]` citations.
 
 ## Visibility Tags (optional)

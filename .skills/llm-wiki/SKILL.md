@@ -28,7 +28,7 @@ Think of raw sources as the "source code" — authoritative but hard to query di
 A collection of interconnected SiYuan documents organized by category. This is the compiled knowledge — synthesized, cross-referenced, and navigable inside SiYuan. Each document has:
 
 - **YAML frontmatter at the top of the body** (title, category, tags, sources, timestamps) — kept human-readable and migration-friendly.
-- **The same fields mirrored into custom attributes** via `document set_attr` (`custom-title`, `custom-category`, `custom-tags`, `custom-sources`, `custom-summary`, `custom-base-confidence`, `custom-lifecycle`, `custom-tier`, `custom-updated`) — used by `search query_sql` for tiered retrieval without page reads.
+- **The same fields mirrored into custom attributes** via `document set-attr` (`custom-title`, `custom-category`, `custom-tags`, `custom-sources`, `custom-summary`, `custom-base-confidence`, `custom-lifecycle`, `custom-tier`, `custom-updated`) — used by `search query_sql` for tiered retrieval without page reads.
 - **`[[wikilinks]]`** in the body connecting related documents (SiYuan parses these natively and maintains the backlink index server-side).
 - **Clear provenance** — every claim traces back to a source.
 
@@ -111,7 +111,7 @@ One-paragraph summary of what this project is.
 - [[entities/some-service]] — deployment platform
 ```
 
-After writing, mirror the same fields into custom attributes via `document set_attr --attrs-json '{"custom-title":"My Project","custom-category":"project","custom-tags":"ai,web,backend",...}'`.
+After writing, mirror the same fields into custom attributes via `document set-attr --attrs-json '{"custom-title":"My Project","custom-category":"project","custom-tags":"ai,web,backend",...}'`.
 
 ## 3. Special Documents
 
@@ -196,25 +196,34 @@ Every read/write goes through one of these primitives. **No direct filesystem ac
 
 | Primitive | Purpose | siyuan-sisyphus command |
 |---|---|---|
-| `read_page(hpath)` → markdown | Read a document body in full | `fs read --path "<hpath>" --page 1 --page-size 8000 --json` |
-| `write_page(hpath, md, overwrite=true)` | Whole-page write/rewrite | `fs write --path "<hpath>" --markdown "<md>" --overwrite` |
-| `append_block(hpath, md)` | Append one or more markdown blocks to an existing document | `block append --parent-id <docId> --data-type markdown --data "<md>"` (after `document lookup --hpath "<hpath>"` to get docId) |
-| `list_pages(category?)` → rows | Enumerate documents (id, hpath, title, tags, summary) without reading bodies | `search query_sql "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='<notebook>' AND hpath LIKE '%/<category>/%'" --json` |
-| `get_page_attrs(hpath)` → dict | Read all `custom-*` attributes of a document | `document get_doc --hpath "<hpath>" --json` (then pick fields out of the returned ial) |
-| `set_page_attrs(hpath, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document set_attr --hpath "<hpath>" --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
-| `search_fulltext(query)` → hits | BM25-style full-text search across the notebook | `search fulltext --query "<text>" --json` |
-| `query_sql(sql)` → rows | Arbitrary SQL over the SiYuan block index | `search query_sql "<sql>" --json` |
-| `get_backlinks(hpath)` → rows | All documents that wikilink to this one | `document lookup --hpath "<hpath>"` then `search get_backlinks --id <docId> --mode both --json` |
+| `read_page(path)` → markdown | Read a document body in full (CLI auto-paginates long bodies) | `fs read --path "/<notebook>/<hpath>"` |
+| `write_page(path, md, overwrite=true)` | Whole-page write/rewrite (creates the document and any missing parents on demand; `overwrite=true` replaces existing body while preserving the document node and title) | `fs write --path "/<notebook>/<hpath>" --markdown "<md>" --overwrite` |
+| `append_block(path, md)` | Append one or more markdown blocks to an existing document | First `document lookup --notebook "<notebook>" --hpath "/<hpath>"` to get the doc id, then `block append --parent-id <docId> --data-type markdown --data "<md>"` |
+| `list_pages(category?)` → rows | Enumerate documents (id, hpath, name, ial) without reading bodies | `search query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND hpath LIKE '/<category>/%' LIMIT 500"`. To scope to a single notebook when multiple notebooks are open, first `notebook list` to find its id, then add `AND box='<notebook-id>'`. |
+| `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT ial FROM blocks WHERE type='d' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` |
+| `set_page_attrs(path, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document lookup --notebook "<notebook>" --hpath "/<hpath>"` to get the doc id, then `document set-attr --id <id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
+| `search_fulltext(query)` → hits | BM25-style full-text search across readable notebooks | `search fulltext --query "<text>"` |
+| `query_sql(sql)` → rows | Arbitrary SELECT over the SiYuan block index. Always include `LIMIT`. | `search query_sql --stmt "<sql>"` |
+| `get_backlinks(path)` → docs/blocks | Server-maintained backlink index — both wikilink references and plain-text mentions | `document lookup --notebook "<notebook>" --hpath "/<hpath>"` then `search get_backlinks --id <docId> --mode both` |
 | `read_manifest()` → dict | Read `/<notebook>/_meta/manifest`, parse fenced JSON | `fs read --path "/<notebook>/_meta/manifest"` then strip ` ```json ... ``` ` |
 | `write_manifest(dict)` | Serialize, fence, overwrite the manifest document | wrap JSON in ` ```json … ``` `; `fs write --path "/<notebook>/_meta/manifest" --markdown "<wrapped>" --overwrite` |
-| `log_event(line)` | Append one timestamped line to `/<notebook>/log` | `block append` to the cached log doc id |
+| `log_event(line)` | Append one timestamped line to `/<notebook>/log` | `block append --parent-id <log-doc-id> --data-type markdown --data "- [<ts>] <line>"` (cache `<log-doc-id>` after the first `document lookup`) |
 | `update_index(md)` | Rewrite `/<notebook>/index` in full | `fs write --path "/<notebook>/index" --markdown "<md>" --overwrite` |
 | `update_hot(md)` | Rewrite `/<notebook>/hot` in full | `fs write --path "/<notebook>/hot" --markdown "<md>" --overwrite` |
-| `move_page(src, dst)` | Move a document to a new hpath | `document move --src "<hpath>" --dst-parent "<parent-hpath>"` |
-| `archive_subtree(src, dst)` | Move an entire subtree under `/_archives/<timestamp>/` | `document move` with the subtree root |
-| `delete_page(hpath)` | Remove a document (requires `rwd` permission on notebook) | `fs rm --path "<hpath>"` — see Danger Drill below |
+| `move_page(src, dst)` | Move a document to a new hpath (subject to Danger Drill) | `fs mv --src "/<notebook>/<src-hpath>" --dst "/<notebook>/<dst-hpath>"` (requires confirmation per CLI) |
+| `archive_subtree(src, dst)` | Move an entire subtree under `/_archives/<timestamp>/` | `fs mv` with the subtree root |
+| `delete_page(path)` | Remove a document (requires confirmation; needs `rwd` permission) | `fs rm --path "/<notebook>/<hpath>"` — see Danger Drill below |
+| `replace_in_page(path, old, new)` | Exact string replacement inside one document body, multi-line safe | `fs replace --path "/<notebook>/<hpath>" --old "<text>" --new "<text>"` |
 
-All commands take `--profile <name>` if `SIYUAN_PROFILE` is set. All read commands take `--json` so output can be parsed.
+All commands take `--profile <name>` if `SIYUAN_PROFILE` is set. CLI output is a structured human-readable response with `Data`, `Total`, `Truncated` sections — parse the rows out of the `Data` block. `fs rm` and `fs mv` are flagged "advanced · confirmation required" by the CLI itself, so they prompt before executing.
+
+**Path shape note.** Two flavors of path coexist in `siyuan-sisyphus` and must not be mixed:
+
+- **`fs *` workspace paths** include the notebook name as the first segment: `/<notebook>/<hpath>`. Use these for `fs read`, `fs write`, `fs rm`, `fs mv`, `fs replace`.
+- **`document lookup --hpath` / `document create --path`** use **notebook-local** hpaths that start with `/` but do NOT include the notebook name; the notebook is supplied separately via `--notebook <name>`.
+- **`document lookup` storage paths** end with `.sy` (e.g. `/20240318112233-abc123.sy`) and are for advanced use — most skills should never construct these by hand.
+
+When in doubt, prefer `fs *` actions; they accept human-readable paths and hide notebook ids and storage paths.
 
 ## 5. Three Hard Rules
 
@@ -228,7 +237,7 @@ Any time the new content spans more than one block (multiple paragraphs, frontma
 
 ### Rule 3 — Frontmatter is double-written
 
-Keep YAML frontmatter at the top of every wiki document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document set_attr` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) hit the index without reading any page body.
+Keep YAML frontmatter at the top of every wiki document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document set-attr` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) hit the index without reading any page body.
 
 ```yaml
 ---
@@ -244,10 +253,10 @@ updated: 2024-03-15T10:30:00Z
 ---
 ```
 
-→ also call:
+→ also call (after `document lookup --notebook "<notebook>" --hpath "/concepts/transformer-architecture"` to get the doc id):
 
 ```
-document set_attr --hpath "/<notebook>/concepts/transformer-architecture" \
+document set-attr --id <doc-id> \
   --attrs-json '{
     "custom-title": "Transformer Architecture",
     "custom-category": "concepts",
@@ -260,15 +269,15 @@ document set_attr --hpath "/<notebook>/concepts/transformer-architecture" \
   }'
 ```
 
-Skills SHOULD batch the `set_page_attrs` call right after `write_page` so the two writes appear atomic to subsequent reads.
+Skills SHOULD batch the lookup once per page-write and cache the doc id so the lookup happens once even when multiple attrs are written across the session. Both `set_attr` and `set-attr` action names are accepted by the CLI.
 
 ## 6. Danger Drill
 
-Before invoking any of these primitives — `delete_page` (`fs rm`), `move_page` / `archive_subtree` (`document move`), `find_replace` across the notebook, or `tag remove` — the skill MUST:
+Before invoking any of these primitives — `delete_page` (`fs rm`), `move_page` / `archive_subtree` (`fs mv`), `replace_in_page` with notebook-wide scope (`fs replace`), `find_replace` across the notebook, or `tag remove` — the skill MUST:
 
 1. **Restate the impact** in one sentence: "I will delete `/<notebook>/_archives/2024-01-01/` and its 23 child documents, freeing tag references X, Y, Z."
 2. **Wait for explicit user approval** before executing. Never execute destructive primitives without confirmation, even when the skill was invoked with a phrase that seemed to authorize it ("clean up old archives" is not a delete authorization — it is a request to propose a cleanup).
-3. **Refuse to proceed** if the notebook permission mode is not `rwd`. Run `notebook list --json` and inspect the `dueLicense`/`access` field; if `d` is missing, error out with: "Notebook `<name>` does not grant delete permission. Update permissions in SiYuan settings before retrying."
+3. **Refuse to proceed** if the notebook permission mode is not `rwd`. Run `notebook list` and inspect the access/permission field on the resolved notebook; if `d` is missing, error out with: "Notebook `<name>` does not grant delete permission. Update permissions in SiYuan settings before retrying."
 
 `search find_replace` deserves a special note: even with `--dry-run`, the agent should first run `search fulltext` to list hits and surface them to the user; `find_replace` itself is the second step.
 
@@ -500,13 +509,13 @@ Reading the notebook is the dominant cost of every read-side skill. Use the chea
 
 | Need | Primitive | Relative cost |
 |---|---|---|
-| Does a page exist? What's its title/category/tags/summary? | `query_sql "SELECT id, hpath, ial FROM blocks WHERE type='d' AND box='<notebook>' AND hpath LIKE '/concepts/%'"` (parses `custom-*` out of the `ial` column) | **Cheapest** |
+| Does a page exist? What's its title/category/tags/summary? | `query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND hpath LIKE '/concepts/%' LIMIT 200"` (parses `custom-*` out of the `ial` column) | **Cheapest** |
 | Page summary preview | Same SQL, project `custom-summary` from `ial` | **Cheap** |
-| All documents matching a tag | `query_sql "... WHERE ial LIKE '%custom-tags=...%'"` | **Cheap** |
-| Concept-level full-text search | `search_fulltext --query "..." --json` (BM25-style, server-side index) | **Medium** |
-| All backlinks to a page | `document lookup --hpath ...` then `search get_backlinks --id <id> --mode both --json` | **Medium** |
-| A specific section of a page | `fs read --path "..." --page <n> --page-size 4000 --json` (paginate to limit cost) | **Medium-expensive** |
-| Whole-page content | `fs read --path "..." --page 1 --page-size 8000 --json` | **Expensive — last resort** |
+| All documents matching a tag | `query_sql --stmt "SELECT id, hpath, ial FROM blocks WHERE type='d' AND ial LIKE '%custom-tags=%foo%' LIMIT 200"` | **Cheap** |
+| Concept-level full-text search | `search fulltext --query "..."` (BM25-style, server-side index) | **Medium** |
+| All backlinks to a page | `document lookup --notebook "<notebook>" --hpath "<hpath>"` then `search get_backlinks --id <id> --mode both` | **Medium** |
+| A specific section of a page | `fs read --path "/<notebook>/<hpath>"` then locate; CLI auto-paginates | **Medium-expensive** |
+| Whole-page content | `fs read --path "/<notebook>/<hpath>"` | **Expensive — last resort** |
 | Wikilink graph traversal | Walk `get_backlinks` from a known page; combine with `query_sql` for outgoing links | Case-by-case |
 
 **The rule:** escalate only when the cheaper primitive can't answer the question. If you can answer from `custom-summary` alone, don't read page bodies. If `search_fulltext` returns the right snippet, don't read the whole page.
@@ -575,14 +584,14 @@ find_config() {
 
 ### Preflight (mandatory for write-class skills)
 
-After resolving config, every write-class skill (anything that calls `fs write`, `block append`, `document set_attr`, `document move`, `fs rm`) MUST run preflight unless `SIYUAN_PRECHECK=false`:
+After resolving config, every write-class skill (anything that calls `fs write`, `block append`, `document set-attr`, `fs mv`, `fs rm`) MUST run preflight unless `SIYUAN_PRECHECK=false`:
 
 ```
 siyuan-sisyphus --version
-siyuan-sisyphus notebook list --json
+siyuan-sisyphus notebook list
 ```
 
-Both must succeed and the resolved `SIYUAN_NOTEBOOK_NAME` must appear in the notebook list. On failure, halt and point the user at the `siyuan-sisyphus` skill's `references/system-config.md`. **Do not silently fall back to filesystem writes** — that would create files outside the notebook.
+Both must succeed and the resolved `SIYUAN_NOTEBOOK_NAME` must appear in the notebook list. On failure, halt and point the user at the `siyuan-sisyphus` CLI's `init` / `config` commands (`siyuan-sisyphus init`, `siyuan-sisyphus config list`). **Do not silently fall back to filesystem writes** — that would create files outside the notebook.
 
 ### Notebook-scoped state
 
@@ -597,7 +606,7 @@ STATE_DIR="$HOME/.siyuan-wiki/state/$NOTEBOOK_ID"
 
 Every skill's setup section should read:
 
-> **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_NAME` and any tool-specific path overrides. Then run `siyuan-sisyphus --version` and `notebook list --json`; halt on failure.
+> **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_NAME` and any tool-specific path overrides. Then run `siyuan-sisyphus --version` and `notebook list`; halt on failure.
 
 ## 17. Environment Variables
 
@@ -631,7 +640,7 @@ The wiki supports three ingest modes:
 | **Rebuild** | Major drift, fresh start needed | `archive_subtree` current category subtrees into `/<notebook>/_archives/<timestamp>/`, clear, reprocess all sources |
 | **Restore** | Need to go back | `move_page` documents from a previous archive subtree back to root |
 
-Use `wiki-status` to see the delta and get a recommendation. Use `wiki-rebuild` for archive/rebuild/restore operations. **All three modes use `document move`, never `fs rm`** — nothing is ever deleted, only relocated under `_archives/`.
+Use `wiki-status` to see the delta and get a recommendation. Use `wiki-rebuild` for archive/rebuild/restore operations. **All three modes use `fs mv`, never `fs rm`** — nothing is ever deleted, only relocated under `_archives/`.
 
 ## 19. Reference
 
