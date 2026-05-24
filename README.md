@@ -1,9 +1,9 @@
-# obsidian-wiki
+# siyuan-wiki
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Ar9av/obsidian-wiki)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Ar9av/siyuan-wiki)
 
 <p align="center">
-  <img width="460" height="307" alt="obsidian-wiki" src="https://github.com/user-attachments/assets/37f5586f-67f8-4078-9dbc-28e277287cf2" />
+  <img width="460" height="307" alt="siyuan-wiki" src="https://github.com/user-attachments/assets/37f5586f-67f8-4078-9dbc-28e277287cf2" />
 </p>
 
 A knowledge mgmt system inspired by [gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) published by Andrej Karpathy about maintaining a personal knowledge base with LLMs : the "LLM Wiki" pattern.
@@ -17,24 +17,24 @@ We took that and built a framework around it. The whole thing is a set of markdo
 ### Install via Skills CLI (recommended)
 
 ```bash
-npx skills add Ar9av/obsidian-wiki
+npx skills add Ar9av/siyuan-wiki
 ```
 
 This installs all wiki skills into your current agent (Claude Code, Cursor, Codex, etc.). Then open your agent and say **"set up my wiki"**.
 
-Browse the full skill list at [skills.sh/ar9av/obsidian-wiki](https://skills.sh/ar9av/obsidian-wiki).
+Browse the full skill list at [skills.sh/ar9av/siyuan-wiki](https://skills.sh/ar9av/siyuan-wiki).
 
 ### Install via git clone
 
 ```bash
-git clone https://github.com/Ar9av/obsidian-wiki.git
-cd obsidian-wiki
+git clone https://github.com/Ar9av/siyuan-wiki.git
+cd siyuan-wiki
 bash setup.sh
 ```
 
-`setup.sh` asks for your vault path, writes the config to `~/.obsidian-wiki/config`, symlinks skills into all your agents, and installs `wiki-update` globally so you can use it from any project.
+`setup.sh` asks for your vault path, writes the config to `~/.siyuan-wiki/config`, symlinks skills into all your agents, and installs `wiki-update` globally so you can use it from any project.
 
-`OBSIDIAN_VAULT_PATH` is just any directory where you want your wiki documents to live. It can be a new empty folder or an existing Obsidian vault. Obsidian will read from it directly.
+`SIYUAN_NOTEBOOK_NAME` is just any directory where you want your wiki documents to live. It can be a new empty folder or an existing Obsidian vault. Obsidian will read from it directly.
 
 Open the project in your agent and say **"set up my wiki"**. That's it.
 
@@ -48,12 +48,12 @@ Works with **any AI coding agent** that can read files — Claude Code, Cursor, 
 | Agent | Bootstrap | Skills Directory | Slash Commands |
 |---|---|---|---|
 | **[Claude Code](https://claude.ai/code)** | `CLAUDE.md` | `.claude/skills/` + `~/.claude/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
-| **[Cursor](https://cursor.com)** | `.cursor/rules/obsidian-wiki.mdc` | `.cursor/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
-| **[Windsurf](https://windsurf.com)** | `.windsurf/rules/obsidian-wiki.md` | `.windsurf/skills/` | ✅ via Cascade |
+| **[Cursor](https://cursor.com)** | `.cursor/rules/siyuan-wiki.mdc` | `.cursor/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
+| **[Windsurf](https://windsurf.com)** | `.windsurf/rules/siyuan-wiki.md` | `.windsurf/skills/` | ✅ via Cascade |
 | **[Codex (OpenAI)](https://openai.com/codex)** | `AGENTS.md` | `~/.codex/skills/` | `$wiki-ingest` (Codex uses `$`) |
 | **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** | `GEMINI.md` | `~/.gemini/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[Google Antigravity](https://antigravity.google)** | `.agent/rules/` + `.agent/workflows/` | `.agents/skills/` | ✅ via workflows registry |
-| **[Kiro IDE/CLI](https://kiro.dev)** | `.kiro/steering/obsidian-wiki.md` | `.kiro/skills/` + `~/.kiro/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
+| **[Kiro IDE/CLI](https://kiro.dev)** | `.kiro/steering/siyuan-wiki.md` | `.kiro/skills/` + `~/.kiro/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
 | **[Hermes](https://hermes-agent.nousresearch.com)** | `.hermes.md` | `~/.hermes/skills/` | ✅ `/wiki-history-ingest hermes`, etc. |
 | **[OpenClaw](https://openclaw.ai)** | `AGENTS.md` | `~/.openclaw/skills/` + `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-history-ingest openclaw`, etc. |
 | **[OpenCode](https://opencode.ai)** | `AGENTS.md` | `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
@@ -75,14 +75,14 @@ Works with **any AI coding agent** that can read files — Claude Code, Cursor, 
 Skills are auto-discovered from `.claude/skills/`. Either run `setup.sh` or copy `.skills/*` to `.claude/skills/`. The `CLAUDE.md` file at the repo root is automatically loaded as project context.
 
 ```bash
-cd /path/to/obsidian-wiki && claude "set up my wiki"
+cd /path/to/siyuan-wiki && claude "set up my wiki"
 ```
 </details>
 
 <details>
 <summary>Cursor</summary>
 
-Skills are auto-discovered from `.cursor/skills/`. The `.cursor/rules/obsidian-wiki.mdc` file provides always-on context. Either run `setup.sh` or copy `.skills/*` to `.cursor/skills/`. Then type `/wiki-setup` in the chat.
+Skills are auto-discovered from `.cursor/skills/`. The `.cursor/rules/siyuan-wiki.mdc` file provides always-on context. Either run `setup.sh` or copy `.skills/*` to `.cursor/skills/`. Then type `/wiki-setup` in the chat.
 </details>
 
 <details>
@@ -97,7 +97,7 @@ Cascade reads rules from `.windsurf/rules/` and skills from `.windsurf/skills/`.
 Reads `AGENTS.md` for project context. `setup.sh` installs skills globally to `~/.codex/skills/`. Either run `setup.sh` or manually symlink `.skills/*` to `~/.codex/skills/`.
 
 ```bash
-cd /path/to/obsidian-wiki && codex "set up my wiki"
+cd /path/to/siyuan-wiki && codex "set up my wiki"
 ```
 </details>
 
@@ -107,7 +107,7 @@ cd /path/to/obsidian-wiki && codex "set up my wiki"
 Reads `GEMINI.md` and discovers global skills from `~/.gemini/skills/`. Either run `setup.sh` or manually symlink `.skills/*` to `~/.gemini/skills/`.
 
 ```bash
-cd /path/to/obsidian-wiki && gemini "set up my wiki"
+cd /path/to/siyuan-wiki && gemini "set up my wiki"
 ```
 </details>
 
@@ -135,7 +135,7 @@ All read `AGENTS.md` at the repo root. `setup.sh` symlinks skills into `~/.agent
 Reads `.hermes.md` first, then falls back to `AGENTS.md`. Skills discovered from `~/.hermes/skills/`. Run `setup.sh` or manually symlink `.skills/*` there.
 
 ```bash
-cd /path/to/obsidian-wiki && hermes "set up my wiki"
+cd /path/to/siyuan-wiki && hermes "set up my wiki"
 # Mine Hermes history into the wiki:
 /wiki-history-ingest hermes
 ```
@@ -147,7 +147,7 @@ cd /path/to/obsidian-wiki && hermes "set up my wiki"
 Reads `AGENTS.md` (priority 10). Discovers skills from `~/.openclaw/skills/` and `~/.agents/skills/`. Skills auto-register as slash commands.
 
 ```bash
-cd /path/to/obsidian-wiki && openclaw "set up my wiki"
+cd /path/to/siyuan-wiki && openclaw "set up my wiki"
 # Mine OpenClaw history:
 /wiki-history-ingest openclaw
 ```
@@ -167,7 +167,7 @@ cd /path/to/obsidian-wiki && openclaw "set up my wiki"
 Reads `AGENTS.md` (walking up from cwd). Discovers skills from `.pi/skills/`, `.agents/skills/`, and `~/.pi/agent/skills/`. Run `setup.sh` or manually symlink `.skills/*` to `~/.pi/agent/skills/`.
 
 ```bash
-cd /path/to/obsidian-wiki && pi "set up my wiki"
+cd /path/to/siyuan-wiki && pi "set up my wiki"
 # Mine Pi session history:
 /wiki-history-ingest pi
 ```
@@ -196,7 +196,7 @@ Through Global Graph View visualize every note and link within your entire vault
 - **Ribbon Icon**: Click the "Open graph view" icon (looks like a connected network) on the left-side ribbon.
 - **Command Palette**: Press Ctrl + P (Windows/Linux) or Cmd + P (Mac), type "Open graph view", and press Enter.
 
-<img width="1632" height="963" alt="obsidian-wiki" src="https://github.com/user-attachments/assets/f2980840-4b5b-438a-8264-5ad1de42f483" />
+<img width="1632" height="963" alt="siyuan-wiki" src="https://github.com/user-attachments/assets/f2980840-4b5b-438a-8264-5ad1de42f483" />
 
 ### Color-coding the graph
 
@@ -290,7 +290,7 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | `pi-history-ingest`     | Mine your `~/.pi/agent/sessions` JSONL history    | `/pi-history-ingest` |
 | `data-ingest`           | Ingest any text — chat exports, logs, transcripts | `/data-ingest`           |
 | `ingest-url`            | Fetch and ingest a URL directly into the wiki     | `/ingest-url <url>`      |
-| `obsidian-wiki-ingest`  | Project-scoped automation wrapper for wiki-ingest | `/obsidian-wiki-ingest`  |
+| `siyuan-wiki-ingest`  | Project-scoped automation wrapper for wiki-ingest | `/siyuan-wiki-ingest`  |
 | `wiki-status`           | Show what's ingested, what's pending, the delta   | `/wiki-status`           |
 | `wiki-rebuild`          | Archive, rebuild from scratch, or restore         | `/wiki-rebuild`          |
 | `wiki-query`            | Answer questions from the wiki                    | `/wiki-query`            |
@@ -338,7 +338,7 @@ After installing, your agent will automatically pick up the new skills alongside
 ## Project Structure
 
 ```
-obsidian-wiki/
+siyuan-wiki/
 ├── .skills/                          # ← Canonical skill definitions (source of truth)
 │   ├── wiki-setup/SKILL.md
 │   ├── wiki-ingest/SKILL.md
@@ -364,11 +364,11 @@ obsidian-wiki/
 ├── GEMINI.md                            # Bootstrap → Gemini CLI (→ AGENTS.md)
 ├── AGENTS.md                            # Bootstrap → Codex, OpenCode, Aider, Droid, Trae, Hermes, OpenClaw, Kilocode
 ├── .hermes.md                           # Bootstrap → Hermes (symlink → AGENTS.md)
-├── .cursor/rules/obsidian-wiki.mdc      # Always-on → Cursor (alwaysApply: true)
-├── .windsurf/rules/obsidian-wiki.md     # Always-on → Windsurf
-├── .kiro/steering/obsidian-wiki.md      # Always-on → Kiro (inclusion: always)
-├── .agent/rules/obsidian-wiki.md        # Always-on → Google Antigravity
-├── .agent/workflows/obsidian-wiki.md    # Slash-command registry → Google Antigravity
+├── .cursor/rules/siyuan-wiki.mdc      # Always-on → Cursor (alwaysApply: true)
+├── .windsurf/rules/siyuan-wiki.md     # Always-on → Windsurf
+├── .kiro/steering/siyuan-wiki.md      # Always-on → Kiro (inclusion: always)
+├── .agent/rules/siyuan-wiki.md        # Always-on → Google Antigravity
+├── .agent/workflows/siyuan-wiki.md    # Slash-command registry → Google Antigravity
 ├── .github/copilot-instructions.md      # Always-on → GitHub Copilot (VS Code Chat)
 │
 ├── .claude/skills/   → symlinks to .skills/*  (created by setup.sh)
@@ -399,11 +399,11 @@ obsidian-wiki/
 
 ## Using from other projects
 
-The whole point is that your wiki should stay up to date as you work across different codebases. You don't want to come back to the obsidian-wiki repo every time. So `setup.sh` installs two global skills that work from any project: `wiki-update` and `wiki-query`.
+The whole point is that your wiki should stay up to date as you work across different codebases. You don't want to come back to the siyuan-wiki repo every time. So `setup.sh` installs two global skills that work from any project: `wiki-update` and `wiki-query`.
 
 When you run `bash setup.sh`, it does the following:
 
-1. Writes a config to `~/.obsidian-wiki/config` with your vault path and the repo location. This is how the skills know where to read and write.
+1. Writes a config to `~/.siyuan-wiki/config` with your vault path and the repo location. This is how the skills know where to read and write.
 2. Symlinks `wiki-update` and `wiki-query` into `~/.claude/skills/` so they're available everywhere in Claude Code.
 3. Symlinks all skills into every agent's global discovery path:
    - `~/.gemini/skills/` — Gemini CLI (canonical)

@@ -17,7 +17,7 @@ You are maintaining a persistent, compounding knowledge base. The wiki is not a 
 
 ### Layer 1: Raw Sources (immutable)
 
-The user's original documents — articles, papers, notes, PDFs, conversation logs, bookmarks, **and images** (screenshots, whiteboard photos, diagrams, slide captures). These are never modified by the system. They live wherever the user keeps them (configured via `OBSIDIAN_SOURCES_DIR` in `.env`). Images are first-class sources: the ingest skills read them via the Read tool's vision support and treat their interpreted content as inferred unless it's verbatim transcribed text. Image ingestion requires a vision-capable model — models without vision support should skip image sources and report which files were skipped.
+The user's original documents — articles, papers, notes, PDFs, conversation logs, bookmarks, **and images** (screenshots, whiteboard photos, diagrams, slide captures). These are never modified by the system. They live wherever the user keeps them (configured via `SIYUAN_SOURCES_DIR` in `.env`). Images are first-class sources: the ingest skills read them via the Read tool's vision support and treat their interpreted content as inferred unless it's verbatim transcribed text. Image ingestion requires a vision-capable model — models without vision support should skip image sources and report which files were skipped.
 
 Think of raw sources as the "source code" — authoritative but hard to query directly.
 
@@ -29,7 +29,7 @@ A collection of interconnected Obsidian-compatible markdown files organized by c
 - Obsidian `[[wikilinks]]` connecting related concepts
 - Clear provenance — every claim traces back to a source
 
-The wiki lives at the path configured via `OBSIDIAN_VAULT_PATH` in `.env`.
+The wiki lives at the path configured via `SIYUAN_NOTEBOOK_NAME` in `.env`.
 
 ### Layer 3: The Schema (this skill + config)
 
@@ -57,7 +57,7 @@ Organize pages into these default categories (customizable in `.env`):
 Knowledge often belongs to a specific project. The `projects/` directory mirrors this:
 
 ```
-$OBSIDIAN_VAULT_PATH/
+$SIYUAN_NOTEBOOK_NAME/
 ├── projects/
 │   ├── my-project/
 │   │   ├── my-project.md      ← project overview (named after project)
@@ -248,7 +248,7 @@ relationships:
 ```
 
 Each entry has two required fields:
-- `target` — a wikilink (using the same format as `OBSIDIAN_LINK_FORMAT`) to the related page
+- `target` — a wikilink (using the same format as `SIYUAN_LINK_FORMAT`) to the related page
 - `type` — one of the allowed semantic types below
 
 ### Allowed relationship types
@@ -418,7 +418,7 @@ Use the cheapest verification path that proves the new content is visible: `qmd 
 
 ## Link Format
 
-All internal links connecting wiki pages are controlled by `OBSIDIAN_LINK_FORMAT` from the resolved config (default: `wikilink`).
+All internal links connecting wiki pages are controlled by `SIYUAN_LINK_FORMAT` from the resolved config (default: `wikilink`).
 
 | Setting | Syntax | Example |
 |---|---|---|
@@ -427,7 +427,7 @@ All internal links connecting wiki pages are controlled by `OBSIDIAN_LINK_FORMAT
 
 ### Generating markdown-format links
 
-When `OBSIDIAN_LINK_FORMAT=markdown`:
+When `SIYUAN_LINK_FORMAT=markdown`:
 1. Compute the path from the **current file's directory** to the **target `.md` file** using `..` to climb up as needed.
 2. Use the page title or a natural phrase as display text.
 3. Always include the `.md` extension.
@@ -443,26 +443,26 @@ The `[[path\|display text]]` wikilink form maps to `[display text](relative/path
 
 **Scope:** this setting affects only newly written or updated links. Existing vault content is never automatically migrated — users who want to convert old links can run the `cross-linker` or `wiki-lint` skill.
 
-Every write skill reads `OBSIDIAN_LINK_FORMAT` from config before generating links and applies the correct format.
+Every write skill reads `SIYUAN_LINK_FORMAT` from config before generating links and applies the correct format.
 
 ## Config Resolution Protocol
 
-**All skills must resolve config using this algorithm — do not hard-code `.env` or `~/.obsidian-wiki/config` directly.** This ensures single-vault, multi-vault, project-local, and VPS setups all work correctly.
+**All skills must resolve config using this algorithm — do not hard-code `.env` or `~/.siyuan-wiki/config` directly.** This ensures single-vault, multi-vault, project-local, and VPS setups all work correctly.
 
 ### Resolution order
 
-1. **Walk up from CWD** — look for a `.env` file in the current directory, then each parent, up to `$HOME`. Stop at the first `.env` that contains `OBSIDIAN_VAULT_PATH`.
-2. **Global config** — if no local `.env` found, read `~/.obsidian-wiki/config`.
+1. **Walk up from CWD** — look for a `.env` file in the current directory, then each parent, up to `$HOME`. Stop at the first `.env` that contains `SIYUAN_NOTEBOOK_NAME`.
+2. **Global config** — if no local `.env` found, read `~/.siyuan-wiki/config`.
 3. **Prompt setup** — if neither exists, tell the user: "No config found. Run `wiki-setup` to initialize your wiki."
 
 ```
 find_config() {
   dir="$PWD"
   while [[ "$dir" != "$HOME" && "$dir" != "/" ]]; do
-    [[ -f "$dir/.env" ]] && grep -q "OBSIDIAN_VAULT_PATH" "$dir/.env" && { echo "$dir/.env"; return; }
+    [[ -f "$dir/.env" ]] && grep -q "SIYUAN_NOTEBOOK_NAME" "$dir/.env" && { echo "$dir/.env"; return; }
     dir="$(dirname "$dir")"
   done
-  [[ -f "$HOME/.obsidian-wiki/config" ]] && { echo "$HOME/.obsidian-wiki/config"; return; }
+  [[ -f "$HOME/.siyuan-wiki/config" ]] && { echo "$HOME/.siyuan-wiki/config"; return; }
   echo ""
 }
 ```
@@ -472,29 +472,29 @@ find_config() {
 Skills that write runtime state (e.g. `daily-update`) must scope that state to the resolved vault, not to a global path. Use:
 
 ```
-VAULT_ID=$(echo "$OBSIDIAN_VAULT_PATH" | md5sum 2>/dev/null || md5 -q - <<< "$OBSIDIAN_VAULT_PATH" | cut -c1-8)
-STATE_DIR="$HOME/.obsidian-wiki/state/$VAULT_ID"
+VAULT_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null || md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" | cut -c1-8)
+STATE_DIR="$HOME/.siyuan-wiki/state/$VAULT_ID"
 ```
 
 ### Standard "Before You Start" block
 
 Every skill's setup section should read:
 
-> **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.obsidian-wiki/config`, else prompt setup. This gives `OBSIDIAN_VAULT_PATH` and any tool-specific path overrides.
+> **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_NAME` and any tool-specific path overrides.
 
 ## Environment Variables
 
 The wiki is configured through environment variables (see `.env.example`). The only required variable is the vault path — everything else has sensible defaults.
 
-- `OBSIDIAN_VAULT_PATH` — Where the wiki lives **(required)**
-- `OBSIDIAN_SOURCES_DIR` — Where raw source documents are
-- `OBSIDIAN_CATEGORIES` — Comma-separated list of categories
+- `SIYUAN_NOTEBOOK_NAME` — Where the wiki lives **(required)**
+- `SIYUAN_SOURCES_DIR` — Where raw source documents are
+- `SIYUAN_CATEGORIES` — Comma-separated list of categories
 - `CLAUDE_HISTORY_PATH` — Where to find Claude conversation data
 - `CODEX_HISTORY_PATH` — Where to find Codex session data
 - `HERMES_HOME` — Where to find Hermes agent data
 - `OPENCLAW_HOME` — Where to find OpenClaw data
 - `COPILOT_HISTORY_PATH` — Where to find Copilot session data
-- `OBSIDIAN_LINK_FORMAT` — Internal link syntax: `wikilink` (default) or `markdown`
+- `SIYUAN_LINK_FORMAT` — Internal link syntax: `wikilink` (default) or `markdown`
 - `WIKI_TOKEN_WARN_THRESHOLD` — Emit a warning in `wiki-status` when the full-wiki token estimate exceeds this value (default: `100000`). Set to `0` to disable. See `wiki-status` for the token footprint report.
 - `WIKI_STAGED_WRITES` — When `true`, all LLM-written pages go to `_staging/<category>/` for human review before promotion. See `wiki-setup` and `wiki-stage-commit` for details.
 

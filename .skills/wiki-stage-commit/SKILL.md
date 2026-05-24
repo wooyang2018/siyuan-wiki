@@ -14,7 +14,7 @@ You are reviewing LLM-written pages that are waiting in `_staging/` for human ap
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. This gives `OBSIDIAN_VAULT_PATH` and `WIKI_STAGED_WRITES`.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. This gives `SIYUAN_NOTEBOOK_NAME` and `WIKI_STAGED_WRITES`.
 2. If `WIKI_STAGED_WRITES` is not set or is `false`, tell the user: "Staged writes mode is not enabled. Set `WIKI_STAGED_WRITES=true` in your `.env` to use this feature." Then stop.
 3. Read the `_staging/` directory inventory.
 
@@ -29,9 +29,9 @@ You are reviewing LLM-written pages that are waiting in `_staging/` for human ap
 
 ## Step 1: Inventory Staged Files
 
-Glob `$OBSIDIAN_VAULT_PATH/_staging/**/*.md` — these are the pending pages.
+Glob `$SIYUAN_NOTEBOOK_NAME/_staging/**/*.md` — these are the pending pages.
 
-Also glob `$OBSIDIAN_VAULT_PATH/_staging/**/*.patch.md` — these are pending *updates* to existing pages (diff-style files showing proposed additions and deletions).
+Also glob `$SIYUAN_NOTEBOOK_NAME/_staging/**/*.patch.md` — these are pending *updates* to existing pages (diff-style files showing proposed additions and deletions).
 
 Report the inventory:
 
@@ -116,7 +116,7 @@ If `--list` flag is set, stop after printing the inventory (Step 1).
 
 ### Rejecting a file
 
-Move it to `$OBSIDIAN_VAULT_PATH/_raw/` for manual editing:
+Move it to `$SIYUAN_NOTEBOOK_NAME/_raw/` for manual editing:
 - `_staging/concepts/page.md` → `_raw/rejected-concepts-page.md`
 - `_staging/concepts/page.patch.md` → `_raw/rejected-patch-concepts-page.md`
 - Prefix with `rejected-` so the user can identify it

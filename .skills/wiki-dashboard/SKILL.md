@@ -14,8 +14,8 @@ Two tools available: **Obsidian Bases** (native, GUI-driven, no plugin) and **Da
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH`.
-2. Read `$OBSIDIAN_VAULT_PATH/index.md` to understand what categories and pages exist.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`.
+2. Read `$SIYUAN_NOTEBOOK_NAME/index.md` to understand what categories and pages exist.
 3. Ask the user what they want to view if not specified — folder, tag, category, date range?
 4. Ask if they have Dataview installed if you're unsure which tool to use.
 
@@ -376,9 +376,9 @@ SORT file.mtime DESC
 
 ## Step 3: Write the File
 
-**Bases:** Target path `$OBSIDIAN_VAULT_PATH/_meta/<dashboard-name>.base`
+**Bases:** Target path `$SIYUAN_NOTEBOOK_NAME/_meta/<dashboard-name>.base`
 
-**Dataview:** Write queries directly into any `.md` note. A dedicated dashboard note at `$OBSIDIAN_VAULT_PATH/_meta/dashboard.md` works well for multi-section views.
+**Dataview:** Write queries directly into any `.md` note. A dedicated dashboard note at `$SIYUAN_NOTEBOOK_NAME/_meta/dashboard.md` works well for multi-section views.
 
 Slug examples:
 - "All concepts" → `_meta/concepts-index.base`
@@ -402,7 +402,7 @@ Ask before modifying an existing note.
 
 ## Step 5: Update Tracking
 
-Append to `$OBSIDIAN_VAULT_PATH/log.md`:
+Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
 ```
 - [TIMESTAMP] WIKI_DASHBOARD name="<slug>" tool=bases|dataview view=<type> filter="<description>"
 ```

@@ -1,5 +1,5 @@
 ---
-name: obsidian-wiki
+name: siyuan-wiki
 description: Obsidian wiki workflows — query, update, ingest, lint, status.
 commands:
   - name: wiki-query

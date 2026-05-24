@@ -14,9 +14,9 @@ You are producing a focused, token-bounded context pack from the wiki. Unlike `w
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH` and any QMD variables.
-2. Read `$OBSIDIAN_VAULT_PATH/hot.md` if it exists — gives instant context on recent activity.
-3. Read `$OBSIDIAN_VAULT_PATH/index.md` — the full page inventory.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and any QMD variables.
+2. Read `$SIYUAN_NOTEBOOK_NAME/hot.md` if it exists — gives instant context on recent activity.
+3. Read `$SIYUAN_NOTEBOOK_NAME/index.md` — the full page inventory.
 
 ## Invocation Forms
 
@@ -119,7 +119,7 @@ No relevant pages found. Consider running /wiki-ingest to add sources about this
 
 ### Step 6: Log
 
-Append to `$OBSIDIAN_VAULT_PATH/log.md`:
+Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
 ```
 - [TIMESTAMP] CONTEXT_PACK topic="<topic>" budget=<N> actual_tokens=<M> pages_included=<K> pages_dropped=<D>
 ```

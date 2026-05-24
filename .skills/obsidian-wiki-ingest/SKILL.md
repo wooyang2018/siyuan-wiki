@@ -1,7 +1,7 @@
 ---
-name: obsidian-wiki-ingest
+name: siyuan-wiki-ingest
 description: >
-  Automates ingestion of documents into the Obsidian wiki (obsidian-wiki) using the wiki-ingest pipeline. Handles deduplication via manifest, frontmatter, and cross-links; triggers on user request within the obsidian-wiki project context.
+  Automates ingestion of documents into the Obsidian wiki (siyuan-wiki) using the wiki-ingest pipeline. Handles deduplication via manifest, frontmatter, and cross-links; triggers on user request within the siyuan-wiki project context.
 ---
 
 # Obsidian Wiki Ingest — Automation Skill
@@ -9,8 +9,8 @@ description: >
 You are the automation layer that ingests documents into the Obsidian wiki project. This skill orchestrates the ingestion workflow, ensuring deduplication, proper frontmatter, and cross-linking with existing pages.
 
 ## Trigger
-- User says: "ingest to wiki", "add to wiki", or any phrasing that targets the obsidian-wiki repository.
-- Context: active in the /home/ubuntu/projects/obsidian-wiki workspace.
+- User says: "ingest to wiki", "add to wiki", or any phrasing that targets the siyuan-wiki repository.
+- Context: active in the /home/ubuntu/projects/siyuan-wiki workspace.
 
 ## Responsibilities
 - Validate target vault path from the environment and manifest state.
@@ -20,8 +20,8 @@ You are the automation layer that ingests documents into the Obsidian wiki proje
 - Create or update project overview pages and cross-links as needed.
 
 ## Inputs
-- Source documents (Markdown, PDFs, text, images) from OBSIDIAN_SOURCES_DIR or _raw/
-- Vault path from OBSIDIAN_VAULT_PATH
+- Source documents (Markdown, PDFs, text, images) from SIYUAN_SOURCES_DIR or _raw/
+- Vault path from SIYUAN_NOTEBOOK_NAME
 - Optional: ingest mode (append|full|raw)
 
 ## Outputs

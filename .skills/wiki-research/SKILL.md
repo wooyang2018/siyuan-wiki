@@ -13,12 +13,12 @@ You are running an autonomous research loop on a topic, synthesizing what you fi
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH` and `OBSIDIAN_LINK_FORMAT` (default: `wikilink`).
-2. Read `$OBSIDIAN_VAULT_PATH/index.md` to understand what's already in the wiki — don't re-research things the wiki covers well
-3. Read `$OBSIDIAN_VAULT_PATH/hot.md` if it exists — it surfaces recent context
-4. Check `$OBSIDIAN_VAULT_PATH/references/research-config.md` if it exists — it may define source preferences, domains to skip, or confidence rules for this vault
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_LINK_FORMAT` (default: `wikilink`).
+2. Read `$SIYUAN_NOTEBOOK_NAME/index.md` to understand what's already in the wiki — don't re-research things the wiki covers well
+3. Read `$SIYUAN_NOTEBOOK_NAME/hot.md` if it exists — it surfaces recent context
+4. Check `$SIYUAN_NOTEBOOK_NAME/references/research-config.md` if it exists — it may define source preferences, domains to skip, or confidence rules for this vault
 
-When writing internal links in generated pages, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `OBSIDIAN_LINK_FORMAT` value.
+When writing internal links in generated pages, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `SIYUAN_LINK_FORMAT` value.
 
 Confirm the research topic with the user if it's ambiguous. Then proceed.
 

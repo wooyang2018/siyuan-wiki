@@ -4,7 +4,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.obsidian-wiki.daily-update</string>
+  <string>com.siyuan-wiki.daily-update</string>
 
   <key>ProgramArguments</key>
   <array>
@@ -27,9 +27,9 @@
   <false/>
 
   <key>StandardOutPath</key>
-  <string>/tmp/obsidian-wiki-daily.log</string>
+  <string>/tmp/siyuan-wiki-daily.log</string>
 
   <key>StandardErrorPath</key>
-  <string>/tmp/obsidian-wiki-daily.err</string>
+  <string>/tmp/siyuan-wiki-daily.err</string>
 </dict>
 </plist>

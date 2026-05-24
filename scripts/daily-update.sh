@@ -6,21 +6,21 @@ set -euo pipefail
 # that the shell prompt reads on terminal open.
 #
 # Config resolution order (mirrors llm-wiki/SKILL.md protocol):
-#   1. Walk up from CWD looking for .env with OBSIDIAN_VAULT_PATH
-#   2. Fall back to ~/.obsidian-wiki/config
+#   1. Walk up from CWD looking for .env with SIYUAN_NOTEBOOK_NAME
+#   2. Fall back to ~/.siyuan-wiki/config
 #   3. Exit with error if neither found
 
 _find_config() {
   local dir="$PWD"
   while [[ "$dir" != "$HOME" && "$dir" != "/" ]]; do
-    if [[ -f "$dir/.env" ]] && grep -q "OBSIDIAN_VAULT_PATH" "$dir/.env" 2>/dev/null; then
+    if [[ -f "$dir/.env" ]] && grep -q "SIYUAN_NOTEBOOK_NAME" "$dir/.env" 2>/dev/null; then
       echo "$dir/.env"
       return
     fi
     dir="$(dirname "$dir")"
   done
-  if [[ -f "$HOME/.obsidian-wiki/config" ]]; then
-    echo "$HOME/.obsidian-wiki/config"
+  if [[ -f "$HOME/.siyuan-wiki/config" ]]; then
+    echo "$HOME/.siyuan-wiki/config"
     return
   fi
   echo ""
@@ -36,22 +36,22 @@ fi
 # shellcheck source=/dev/null
 source "$CONFIG_FILE"
 
-if [[ -z "${OBSIDIAN_VAULT_PATH:-}" ]]; then
-  echo "[wiki-daily] OBSIDIAN_VAULT_PATH not set in $CONFIG_FILE — skipping" >&2
+if [[ -z "${SIYUAN_NOTEBOOK_NAME:-}" ]]; then
+  echo "[wiki-daily] SIYUAN_NOTEBOOK_NAME not set in $CONFIG_FILE — skipping" >&2
   exit 1
 fi
 
 # Vault-scoped state dir (supports multiple vaults independently)
-VAULT_ID=$(echo "$OBSIDIAN_VAULT_PATH" | md5sum 2>/dev/null | cut -c1-8 || \
-           md5 -q - <<< "$OBSIDIAN_VAULT_PATH" 2>/dev/null | cut -c1-8 || \
+VAULT_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null | cut -c1-8 || \
+           md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" 2>/dev/null | cut -c1-8 || \
            echo "default")
-STATE_DIR="$HOME/.obsidian-wiki/state/$VAULT_ID"
+STATE_DIR="$HOME/.siyuan-wiki/state/$VAULT_ID"
 mkdir -p "$STATE_DIR"
 
 # Write vault path so wiki-notify.sh can find this state dir
-echo "$OBSIDIAN_VAULT_PATH" > "$STATE_DIR/.vault_path"
+echo "$SIYUAN_NOTEBOOK_NAME" > "$STATE_DIR/.vault_path"
 
-MANIFEST="$OBSIDIAN_VAULT_PATH/.manifest.json"
+MANIFEST="$SIYUAN_NOTEBOOK_NAME/.manifest.json"
 
 # Count sources modified after last ingest
 stale_count=0
@@ -66,7 +66,7 @@ except:
 " 2>/dev/null || echo "")
 
   if [[ -n "$last_updated" ]]; then
-    stale_count=$(MANIFEST="$MANIFEST" OBSIDIAN_VAULT_PATH="$OBSIDIAN_VAULT_PATH" python3 - <<'PYEOF'
+    stale_count=$(MANIFEST="$MANIFEST" SIYUAN_NOTEBOOK_NAME="$SIYUAN_NOTEBOOK_NAME" python3 - <<'PYEOF'
 import json, os, sys
 from datetime import datetime, timezone
 
@@ -85,7 +85,7 @@ except Exception:
     print(0)
     sys.exit()
 
-vault_path = os.environ.get("OBSIDIAN_VAULT_PATH", "")
+vault_path = os.environ.get("SIYUAN_NOTEBOOK_NAME", "")
 stale = 0
 for path, meta in manifest.get("sources", {}).items():
     expanded = os.path.expanduser(path)

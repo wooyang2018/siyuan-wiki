@@ -1,12 +1,12 @@
 #!/bin/bash
 #
-# obsidian-wiki setup — configures skill discovery for all supported AI agents.
+# siyuan-wiki setup — configures skill discovery for all supported AI agents.
 #
 # Usage: bash setup.sh
 #
 # What it does:
 #   1. Creates .env from .env.example (if not present)
-#   2. Writes ~/.obsidian-wiki/config so skills work from any project
+#   2. Writes ~/.siyuan-wiki/config so skills work from any project
 #   3. Symlinks .skills/* into each agent's expected skills directory:
 #      Project-local:
 #        - .claude/skills/        (Claude Code)
@@ -98,7 +98,7 @@ install_skills() {
 
 echo ""
 echo "╔══════════════════════════════════════════════════╗"
-echo "║         obsidian-wiki — Agent Setup              ║"
+echo "║         siyuan-wiki — Agent Setup              ║"
 echo "╚══════════════════════════════════════════════════╝"
 echo ""
 
@@ -106,13 +106,13 @@ echo ""
 if [ ! -f "$SCRIPT_DIR/.env" ]; then
   cp "$SCRIPT_DIR/.env.example" "$SCRIPT_DIR/.env"
   echo "✅  Created .env from .env.example"
-  echo "    → Edit .env and set OBSIDIAN_VAULT_PATH before using skills."
+  echo "    → Edit .env and set SIYUAN_NOTEBOOK_NAME before using skills."
 else
   echo "✅  .env already exists"
 fi
 
-# ── Step 1b: ~/.obsidian-wiki/config ─────────────────────────
-GLOBAL_CONFIG_DIR="$HOME/.obsidian-wiki"
+# ── Step 1b: ~/.siyuan-wiki/config ─────────────────────────
+GLOBAL_CONFIG_DIR="$HOME/.siyuan-wiki"
 GLOBAL_CONFIG="$GLOBAL_CONFIG_DIR/config"
 mkdir -p "$GLOBAL_CONFIG_DIR"
 
@@ -120,7 +120,7 @@ mkdir -p "$GLOBAL_CONFIG_DIR"
 VAULT_PATH=""
 if [ -f "$SCRIPT_DIR/.env" ]; then
   # Strip quotes if present, but preserve the path (spaces or not)
-  VAULT_PATH=$(grep -E '^OBSIDIAN_VAULT_PATH=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | sed 's/^"//;s/"$//')
+  VAULT_PATH=$(grep -E '^SIYUAN_NOTEBOOK_NAME=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | sed 's/^"//;s/"$//')
 fi
 
 # If vault path is empty or placeholder, ask the user
@@ -131,17 +131,17 @@ if [ -z "$VAULT_PATH" ] || [ "$VAULT_PATH" = "/path/to/your/vault" ]; then
     # Escape the path for sed: replace '/' with '\/' and '"' with '\"'
     ESCAPED_PATH=$(printf '%s\n' "$VAULT_PATH" | sed -e 's/[\/&]/\\&/g' -e 's/"/\\"/g')
     # Update .env with quoted path to preserve spaces
-    sed -i.bak "s|^OBSIDIAN_VAULT_PATH=.*|OBSIDIAN_VAULT_PATH=\"$ESCAPED_PATH\"|" "$SCRIPT_DIR/.env"
+    sed -i.bak "s|^SIYUAN_NOTEBOOK_NAME=.*|SIYUAN_NOTEBOOK_NAME=\"$ESCAPED_PATH\"|" "$SCRIPT_DIR/.env"
     rm -f "$SCRIPT_DIR/.env.bak"
   fi
 fi
 
 # Write global config with quoted path (preserves spaces)
 cat > "$GLOBAL_CONFIG" <<EOF
-OBSIDIAN_VAULT_PATH="$VAULT_PATH"
+SIYUAN_NOTEBOOK_NAME="$VAULT_PATH"
 OBSIDIAN_WIKI_REPO="$SCRIPT_DIR"
 EOF
-echo "✅  Global config written to ~/.obsidian-wiki/config"
+echo "✅  Global config written to ~/.siyuan-wiki/config"
 
 # ── Step 1c: Bootstrap symlinks ──────────────────────────────
 # .hermes.md → AGENTS.md  (Hermes resolves .hermes.md before AGENTS.md;
@@ -165,7 +165,7 @@ AGENT_DIRS=(
   ".windsurf/skills"
   ".agents/skills"
   ".pi/skills"         # Pi coding agent
-  ".kiro/skills"        # Kiro IDE/CLI (paired with .kiro/steering/obsidian-wiki.md)
+  ".kiro/skills"        # Kiro IDE/CLI (paired with .kiro/steering/siyuan-wiki.md)
 )
 
 for agent_dir in "${AGENT_DIRS[@]}"; do
@@ -210,11 +210,11 @@ echo "   CLAUDE.md                            → Claude Code"
 echo "   GEMINI.md                            → Gemini / Antigravity"
 echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae, Hermes, Pi"
 echo "   .hermes.md                           → Hermes (symlink → AGENTS.md)"
-echo "   .cursor/rules/obsidian-wiki.mdc      → Cursor (alwaysApply)"
-echo "   .windsurf/rules/obsidian-wiki.md     → Windsurf (always-on)"
-echo "   .kiro/steering/obsidian-wiki.md      → Kiro (inclusion: always)"
-echo "   .agent/rules/obsidian-wiki.md        → Google Antigravity (alwaysApply)"
-echo "   .agent/workflows/obsidian-wiki.md    → Google Antigravity (slash commands)"
+echo "   .cursor/rules/siyuan-wiki.mdc      → Cursor (alwaysApply)"
+echo "   .windsurf/rules/siyuan-wiki.md     → Windsurf (always-on)"
+echo "   .kiro/steering/siyuan-wiki.md      → Kiro (inclusion: always)"
+echo "   .agent/rules/siyuan-wiki.md        → Google Antigravity (alwaysApply)"
+echo "   .agent/workflows/siyuan-wiki.md    → Google Antigravity (slash commands)"
 echo "   .github/copilot-instructions.md      → GitHub Copilot (VS Code Chat)"
 echo ""
 echo " Next steps:"

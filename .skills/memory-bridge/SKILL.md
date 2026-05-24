@@ -15,9 +15,9 @@ You are helping the user browse and compare their Obsidian wiki knowledge filter
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH`.
-2. Read `$OBSIDIAN_VAULT_PATH/.manifest.json` — this is the source-of-truth for what tool produced what.
-3. Read `$OBSIDIAN_VAULT_PATH/index.md` for page titles and one-line descriptions.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`.
+2. Read `$SIYUAN_NOTEBOOK_NAME/.manifest.json` — this is the source-of-truth for what tool produced what.
+3. Read `$SIYUAN_NOTEBOOK_NAME/index.md` for page titles and one-line descriptions.
 
 ## Commands
 
@@ -150,7 +150,7 @@ Apply any issues it surfaces before presenting output to the user.
 
 ## Step 4: Log
 
-Append to `$OBSIDIAN_VAULT_PATH/log.md`:
+Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
 ```
 - [TIMESTAMP] MEMORY-BRIDGE mode=<browse|search|diff|map> tool=<tool> pages_shown=N
 ```
@@ -158,6 +158,6 @@ Append to `$OBSIDIAN_VAULT_PATH/log.md`:
 ## Output Conventions
 
 - Always show page counts so the user can calibrate how much knowledge is in each tool's silo.
-- Use `[[wikilinks]]` for page references (or standard Markdown links if `OBSIDIAN_LINK_FORMAT=markdown` is set).
+- Use `[[wikilinks]]` for page references (or standard Markdown links if `SIYUAN_LINK_FORMAT=markdown` is set).
 - In diff mode, call out the most *surprising* asymmetry explicitly — that's the insight the user came for.
 - If `.manifest.json` is empty or missing, say so clearly and suggest running `/wiki-history-ingest` first.

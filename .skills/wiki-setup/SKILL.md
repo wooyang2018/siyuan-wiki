@@ -16,11 +16,11 @@ You are setting up a new Obsidian wiki vault (or repairing an existing one).
 
 If `.env` doesn't exist, create it from `.env.example`. Ask the user for:
 
-1. **Where should the vault live?** → `OBSIDIAN_VAULT_PATH`
-   - Default: `~/Documents/obsidian-wiki-vault`
+1. **Where should the vault live?** → `SIYUAN_NOTEBOOK_NAME`
+   - Default: `~/Documents/siyuan-wiki-vault`
    - Must be an absolute path (after expansion)
 
-2. **Where are your source documents?** → `OBSIDIAN_SOURCES_DIR`
+2. **Where are your source documents?** → `SIYUAN_SOURCES_DIR`
    - Can be multiple paths, comma-separated
    - Default: `~/Documents`
 
@@ -49,7 +49,7 @@ If `.env` doesn't exist, create it from `.env.example`. Ask the user for:
 ## Step 2: Create Vault Directory Structure
 
 ```bash
-mkdir -p "$OBSIDIAN_VAULT_PATH"/{concepts,entities,skills,references,synthesis,journal,projects,_archives,_raw,_staging,.obsidian}
+mkdir -p "$SIYUAN_NOTEBOOK_NAME"/{concepts,entities,skills,references,synthesis,journal,projects,_archives,_raw,_staging,.obsidian}
 ```
 
 - `.obsidian/` — Obsidian's own config. Creates vault recognition.
@@ -95,7 +95,7 @@ title: Wiki Log
 
 # Wiki Log
 
-- [TIMESTAMP] INIT vault_path="OBSIDIAN_VAULT_PATH" categories=concepts,entities,skills,references,synthesis,journal
+- [TIMESTAMP] INIT vault_path="SIYUAN_NOTEBOOK_NAME" categories=concepts,entities,skills,references,synthesis,journal
 ```
 
 ### hot.md
@@ -112,7 +112,7 @@ updated: TIMESTAMP
 
 ## Recent Activity
 
-- [TIMESTAMP] INIT — vault created at OBSIDIAN_VAULT_PATH
+- [TIMESTAMP] INIT — vault created at SIYUAN_NOTEBOOK_NAME
 
 ## Active Threads
 
@@ -164,7 +164,7 @@ Run a quick sanity check:
 - [ ] `index.md` exists at vault root
 - [ ] `log.md` exists at vault root
 - [ ] `hot.md` exists at vault root
-- [ ] `.env` has `OBSIDIAN_VAULT_PATH` set
+- [ ] `.env` has `SIYUAN_NOTEBOOK_NAME` set
 - [ ] `.obsidian/` directory exists
 - [ ] `_staging/` directory exists (required even when `WIKI_STAGED_WRITES` is not set — created on setup for future use)
 - [ ] Source directories (if configured) exist and are readable

@@ -14,14 +14,14 @@ You run a lightweight maintenance pass over the wiki: check source freshness, re
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH` and `OBSIDIAN_WIKI_REPO`.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `OBSIDIAN_WIKI_REPO`.
 2. **Derive vault-scoped state dir** — all runtime state is scoped to the resolved vault, not global:
    ```bash
-   VAULT_ID=$(echo "$OBSIDIAN_VAULT_PATH" | md5sum 2>/dev/null | cut -c1-8 || md5 -q - <<< "$OBSIDIAN_VAULT_PATH" | cut -c1-8)
-   STATE_DIR="$HOME/.obsidian-wiki/state/$VAULT_ID"
+   VAULT_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null | cut -c1-8 || md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" | cut -c1-8)
+   STATE_DIR="$HOME/.siyuan-wiki/state/$VAULT_ID"
    mkdir -p "$STATE_DIR"
    ```
-3. Read `$OBSIDIAN_VAULT_PATH/.manifest.json`.
+3. Read `$SIYUAN_NOTEBOOK_NAME/.manifest.json`.
 
 ## Modes
 
@@ -38,7 +38,7 @@ Compare each source in `.manifest.json` against its file's modification time. Cl
 
 **Step 2: Index refresh**
 
-Read `$OBSIDIAN_VAULT_PATH/index.md`. If any pages in the vault are missing from the index (or vice versa), update the index. Use `find $OBSIDIAN_VAULT_PATH -name "*.md" -not -path "*/_*"` to enumerate vault pages, then reconcile against the index.
+Read `$SIYUAN_NOTEBOOK_NAME/index.md`. If any pages in the vault are missing from the index (or vice versa), update the index. Use `find $SIYUAN_NOTEBOOK_NAME -name "*.md" -not -path "*/_*"` to enumerate vault pages, then reconcile against the index.
 
 **Step 3: hot.md update**
 
@@ -51,7 +51,7 @@ Write to the vault-scoped `$STATE_DIR` derived in "Before You Start":
 ```bash
 date +%s > "$STATE_DIR/.last_update"
 echo "<stale_count>" > "$STATE_DIR/.pending_delta"
-echo "$OBSIDIAN_VAULT_PATH" > "$STATE_DIR/.vault_path"
+echo "$SIYUAN_NOTEBOOK_NAME" > "$STATE_DIR/.vault_path"
 ```
 
 **Step 5: Spawn impl-validator**
@@ -62,8 +62,8 @@ After the cycle, spawn `impl-validator` as a subagent:
 impl-validator check:
   goal: "Daily wiki maintenance — index reconciled, hot.md refreshed, state file written"
   artifacts:
-    - $OBSIDIAN_VAULT_PATH/index.md
-    - $OBSIDIAN_VAULT_PATH/hot.md
+    - $SIYUAN_NOTEBOOK_NAME/index.md
+    - $SIYUAN_NOTEBOOK_NAME/hot.md
     - $STATE_DIR/.last_update
     - $STATE_DIR/.pending_delta
   checks:
@@ -77,7 +77,7 @@ Apply any FAILs before logging.
 
 **Step 6: Log**
 
-Append to `$OBSIDIAN_VAULT_PATH/log.md`:
+Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
 ```
 - [TIMESTAMP] DAILY-UPDATE fresh=N stale=N missing=N index_added=N hot_refreshed=true|false
 ```
@@ -109,11 +109,11 @@ Check that `$OBSIDIAN_WIKI_REPO/scripts/daily-update.sh` exists and is executabl
 ```bash
 # Replace placeholder in plist
 sed "s|OBSIDIAN_WIKI_REPO|$OBSIDIAN_WIKI_REPO|g" \
-  "$OBSIDIAN_WIKI_REPO/scripts/com.obsidian-wiki.daily-update.plist" \
-  > "$HOME/Library/LaunchAgents/com.obsidian-wiki.daily-update.plist"
+  "$OBSIDIAN_WIKI_REPO/scripts/com.siyuan-wiki.daily-update.plist" \
+  > "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
 
 # Load it
-launchctl load "$HOME/Library/LaunchAgents/com.obsidian-wiki.daily-update.plist"
+launchctl load "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
 ```
 
 **Step 3: Install terminal notification (optional)**
@@ -135,7 +135,7 @@ Check if `wiki-notify.sh` is already sourced in that rc file. If not, append:
 
 ```bash
 echo "" >> "$RC_FILE"
-echo "# obsidian-wiki terminal notification" >> "$RC_FILE"
+echo "# siyuan-wiki terminal notification" >> "$RC_FILE"
 echo "source $OBSIDIAN_WIKI_REPO/scripts/wiki-notify.sh" >> "$RC_FILE"
 ```
 
@@ -159,9 +159,9 @@ This initializes `$STATE_DIR/.last_update` so the terminal notification works im
 Tell the user:
 - The cron runs daily at 9 AM (or on next login if missed)
 - Terminal notifications appear when the wiki is >20 hours stale
-- State is stored in `~/.obsidian-wiki/state/<vault-id>/` — supports multiple vaults independently
+- State is stored in `~/.siyuan-wiki/state/<vault-id>/` — supports multiple vaults independently
 - They can run `/daily-update` anytime to force a sync
-- Logs go to `/tmp/obsidian-wiki-daily.log`
+- Logs go to `/tmp/siyuan-wiki-daily.log`
 
 ## QMD Refresh After Vault Writes
 

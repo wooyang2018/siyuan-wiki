@@ -18,11 +18,11 @@ You are weaving the wiki's knowledge graph tighter by finding and inserting miss
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH` and `OBSIDIAN_LINK_FORMAT` (default: `wikilink`).
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_LINK_FORMAT` (default: `wikilink`).
 2. Read `index.md` to get the full inventory of pages and their one-line descriptions
 3. Skim `log.md` to see what was recently ingested (focus linking effort on new pages)
 
-When inserting links in Step 4, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `OBSIDIAN_LINK_FORMAT` value. When `OBSIDIAN_LINK_FORMAT=markdown`, compute the relative `.md` path from the **file being edited** to the target page.
+When inserting links in Step 4, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `SIYUAN_LINK_FORMAT` value. When `SIYUAN_LINK_FORMAT=markdown`, compute the relative `.md` path from the **file being edited** to the target page.
 
 ## Step 1: Build the Page Registry
 
@@ -156,7 +156,7 @@ relationships:
     type: uses
 ```
 
-Always use wikilink format (`[[path/to/page]]`) for `target` values in the `relationships:` YAML block — regardless of `OBSIDIAN_LINK_FORMAT`. The `OBSIDIAN_LINK_FORMAT` setting controls body content; frontmatter properties always use wikilink syntax so that `wiki-export` can reliably parse them.
+Always use wikilink format (`[[path/to/page]]`) for `target` values in the `relationships:` YAML block — regardless of `SIYUAN_LINK_FORMAT`. The `SIYUAN_LINK_FORMAT` setting controls body content; frontmatter properties always use wikilink syntax so that `wiki-export` can reliably parse them.
 
 Only add entries for links added in this cross-linker run — do not touch typed entries that were already present.
 
@@ -176,7 +176,7 @@ For each misc page:
 
 ```yaml
 affinity:
-  obsidian-wiki: 3
+  siyuan-wiki: 3
   another-project: 1
 ```
 
@@ -208,7 +208,7 @@ Pages in misc/ that have ≥ 3 connections to a single project — ready to be p
 
 | Page | Top Project | Score |
 |---|---|---|
-| `misc/web-martinfowler-articles-microservices.md` | `obsidian-wiki` | 4 |
+| `misc/web-martinfowler-articles-microservices.md` | `siyuan-wiki` | 4 |
 
 To promote: move the page to `projects/<project-name>/references/` and update all backlinks.
 
@@ -224,7 +224,7 @@ Append to `log.md`:
 - [TIMESTAMP] CROSS_LINK pages_scanned=N links_added=M typed_relations_written=T pages_modified=P orphans_remaining=Q misc_affinity_updated=R promotion_candidates=S
 ```
 
-**`hot.md`** — Read `$OBSIDIAN_VAULT_PATH/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary of what was linked — e.g. "Cross-linked 23 mentions across 12 pages; 2 orphans remain." Keep the last 3 operations. Update `updated` timestamp.
+**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary of what was linked — e.g. "Cross-linked 23 mentions across 12 pages; 2 orphans remain." Keep the last 3 operations. Update `updated` timestamp.
 
 ## Tips
 

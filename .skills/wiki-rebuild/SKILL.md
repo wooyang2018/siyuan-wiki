@@ -14,7 +14,7 @@ You are performing a destructive operation on the wiki. Always archive first, al
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH` and optional QMD settings such as `QMD_WIKI_COLLECTION`
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and optional QMD settings such as `QMD_WIKI_COLLECTION`
 2. Read `.manifest.json` to understand current state
 3. **Confirm the user's intent.** This skill supports three modes:
    - **Archive only** — snapshot current wiki, no rebuild
@@ -23,10 +23,10 @@ You are performing a destructive operation on the wiki. Always archive first, al
 
 ## The Archive System
 
-Archives live at `$OBSIDIAN_VAULT_PATH/_archives/`. Each archive is a timestamped directory containing a full copy of the wiki state at that point.
+Archives live at `$SIYUAN_NOTEBOOK_NAME/_archives/`. Each archive is a timestamped directory containing a full copy of the wiki state at that point.
 
 ```
-$OBSIDIAN_VAULT_PATH/
+$SIYUAN_NOTEBOOK_NAME/
 ├── _archives/
 │   ├── 2026-04-01T10-30-00Z/
 │   │   ├── archive-meta.json

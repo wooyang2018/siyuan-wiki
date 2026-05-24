@@ -12,10 +12,10 @@ A skill-based framework for AI coding agents — Claude Code, Cursor, Windsurf, 
 cp .env.example .env
 ```
 
-Open `.env` and set `OBSIDIAN_VAULT_PATH` to your Obsidian vault:
+Open `.env` and set `SIYUAN_NOTEBOOK_NAME` to your Obsidian vault:
 
 ```
-OBSIDIAN_VAULT_PATH=/path/to/your/vault
+SIYUAN_NOTEBOOK_NAME=/path/to/your/vault
 ```
 
 That's the only required config.
@@ -88,7 +88,7 @@ Archives live at `$VAULT/_archives/` with full snapshots. Nothing is ever lost.
 ## Vault Structure
 
 ```
-$OBSIDIAN_VAULT_PATH/
+$SIYUAN_NOTEBOOK_NAME/
 ├── concepts/           # Global knowledge — ideas, theories, mental models
 ├── entities/           # People, orgs, tools
 ├── skills/             # How-to knowledge, procedures
@@ -114,8 +114,8 @@ Knowledge that's project-specific goes under `projects/<name>/`. Knowledge that'
 
 | Variable | What it does | Default |
 |---|---|---|
-| `OBSIDIAN_SOURCES_DIR` | Directories with docs to ingest (comma-separated) | *(empty — point agent at specific files)* |
-| `OBSIDIAN_CATEGORIES` | Wiki page categories | `concepts,entities,skills,references,synthesis,journal` |
+| `SIYUAN_SOURCES_DIR` | Directories with docs to ingest (comma-separated) | *(empty — point agent at specific files)* |
+| `SIYUAN_CATEGORIES` | Wiki page categories | `concepts,entities,skills,references,synthesis,journal` |
 | `OBSIDIAN_MAX_PAGES_PER_INGEST` | Max pages updated per ingest | `15` |
 | `CLAUDE_HISTORY_PATH` | Where to find Claude data | *auto-discovers from `~/.claude`* |
 | `CODEX_HISTORY_PATH` | Where to find Codex data | *defaults to `~/.codex`* |

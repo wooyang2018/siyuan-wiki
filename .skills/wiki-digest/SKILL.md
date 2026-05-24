@@ -15,20 +15,20 @@ You are generating a human-readable digest of recent wiki activity: what was lea
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH` and `OBSIDIAN_LINK_FORMAT`.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_LINK_FORMAT`.
 2. **Parse the period** from the user's request:
    - "daily" / "today" / "yesterday" → last 24 hours
    - "weekly" / "this week" / no argument (default) → last 7 days
    - "monthly" / "this month" → last 30 days
    - ISO date like "since 2026-05-01" → pages updated since that date
    - Explicit number like "last 14 days" → that many days
-3. Read `$OBSIDIAN_VAULT_PATH/log.md` — last 200 lines — for entries within the period (timestamps are ISO-8601 prefixed lines).
-4. Read `$OBSIDIAN_VAULT_PATH/hot.md` for current session context.
-5. If `$OBSIDIAN_VAULT_PATH/_insights.md` exists, read its **Anchor Pages** table — you'll use it later to identify which new pages became hubs.
+3. Read `$SIYUAN_NOTEBOOK_NAME/log.md` — last 200 lines — for entries within the period (timestamps are ISO-8601 prefixed lines).
+4. Read `$SIYUAN_NOTEBOOK_NAME/hot.md` for current session context.
+5. If `$SIYUAN_NOTEBOOK_NAME/_insights.md` exists, read its **Anchor Pages** table — you'll use it later to identify which new pages became hubs.
 
 ## Step 1: Collect Pages Active in the Period
 
-Glob all `.md` files under `$OBSIDIAN_VAULT_PATH`. Skip special/system files:
+Glob all `.md` files under `$SIYUAN_NOTEBOOK_NAME`. Skip special/system files:
 - `index.md`, `log.md`, `hot.md`, `AGENTS.md`, `_insights.md`
 - Anything under `_meta/`, `_archives/`, `_raw/`
 - Journal digest pages themselves (`journal/digest-*.md`)
@@ -56,7 +56,7 @@ For each tag across new + updated pages:
 Sort descending, take top 5
 ```
 
-Also read `$OBSIDIAN_VAULT_PATH/_meta/taxonomy.md` (if it exists). Flag any tag from step 1 that **does not appear** in the taxonomy — these are new vocabulary words that emerged this period.
+Also read `$SIYUAN_NOTEBOOK_NAME/_meta/taxonomy.md` (if it exists). Flag any tag from step 1 that **does not appear** in the taxonomy — these are new vocabulary words that emerged this period.
 
 Note which categories grew most (concepts/, entities/, skills/, synthesis/, references/, etc.).
 
@@ -80,7 +80,7 @@ Scan active pages and `_raw/` for unresolved work:
 
 - **Drafts**: pages with `lifecycle: draft` or `lifecycle: stub`
 - **Ambiguous claims**: count `^[ambiguous]` markers across all active pages (don't list every one — just the count and which pages have the most)
-- **Unstaged notes**: count files in `$OBSIDIAN_VAULT_PATH/_raw/` (anything here hasn't been promoted)
+- **Unstaged notes**: count files in `$SIYUAN_NOTEBOOK_NAME/_raw/` (anything here hasn't been promoted)
 - **Taxonomy gaps**: tags from Step 2 that aren't in `_meta/taxonomy.md`
 
 ## Step 5: Choose Recommended Re-reads
@@ -97,7 +97,7 @@ Write each recommendation with a concrete reason: *"[[concepts/attention-mechani
 
 Produce a structured, scannable markdown report. The Headlines section is the most important — it should feel like the opening of a good newsletter, synthesizing actual insight rather than listing page names.
 
-Apply the link format from `llm-wiki/SKILL.md` (Link Format section) using `OBSIDIAN_LINK_FORMAT`. Default is `[[wikilink]]`.
+Apply the link format from `llm-wiki/SKILL.md` (Link Format section) using `SIYUAN_LINK_FORMAT`. Default is `[[wikilink]]`.
 
 ```markdown
 # Wiki Digest — [Period Label]
@@ -165,7 +165,7 @@ Most active category: **[category/]** ([N pages added or updated])
 *"Want me to save this as `journal/digest-YYYY-MM-DD.md`?"*
 
 **If user prefixed with "save" or "write"** (e.g., `/wiki-digest save` or "generate and save my weekly digest"):
-- Write to `$OBSIDIAN_VAULT_PATH/journal/digest-YYYY-MM-DD.md` (weekly/monthly) or `journal/digest-YYYY-MM-DD-daily.md` (daily)
+- Write to `$SIYUAN_NOTEBOOK_NAME/journal/digest-YYYY-MM-DD.md` (weekly/monthly) or `journal/digest-YYYY-MM-DD-daily.md` (daily)
 - Add frontmatter:
   ```yaml
   ---

@@ -18,7 +18,7 @@ You are performing a health check on an Obsidian wiki. Your goal is to find and 
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.obsidian-wiki/config` → prompt setup). This gives `OBSIDIAN_VAULT_PATH`
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`
 2. Read `index.md` for the full page inventory
 3. Read `log.md` for recent activity context
 
@@ -160,7 +160,7 @@ Checks that `visibility/` tags are applied correctly and aren't silently missing
 Find pages in `misc/` that have accumulated enough project affinity to be promoted.
 
 **How to check:**
-- Glob `$OBSIDIAN_VAULT_PATH/misc/*.md`
+- Glob `$SIYUAN_NOTEBOOK_NAME/misc/*.md`
 - For each page, read the `affinity` frontmatter field
 - Flag pages where any single project's score ≥ 3
 
@@ -284,8 +284,8 @@ Identify high-value synthesis opportunities the wiki is missing — concept pair
 - Pick 10-15 frequently linked concepts from `concepts/` and `entities/`
 - For each pair, run a quick grep to count pages that link to both:
   ```bash
-  grep -rl "\[\[ConceptA\]\]" "$OBSIDIAN_VAULT_PATH" --include="*.md" > /tmp/a.txt
-  grep -rl "\[\[ConceptB\]\]" "$OBSIDIAN_VAULT_PATH" --include="*.md" > /tmp/b.txt
+  grep -rl "\[\[ConceptA\]\]" "$SIYUAN_NOTEBOOK_NAME" --include="*.md" > /tmp/a.txt
+  grep -rl "\[\[ConceptB\]\]" "$SIYUAN_NOTEBOOK_NAME" --include="*.md" > /tmp/b.txt
   comm -12 <(sort /tmp/a.txt) <(sort /tmp/b.txt) | wc -l
   ```
 - Flag pairs with co-occurrence ≥ 3 that have no existing synthesis page
@@ -342,7 +342,7 @@ Pages in misc/ that have ≥ 3 connections to a single project and are ready to 
 
 | Page | Top Project | Affinity Score |
 |---|---|---|
-| `misc/web-martinfowler-articles-microservices.md` | `obsidian-wiki` | 4 |
+| `misc/web-martinfowler-articles-microservices.md` | `siyuan-wiki` | 4 |
 
 ### Typed Relationship Issues (N found)
 - `concepts/foo.md` — relationships[1]: type "contradication" is not an allowed type
