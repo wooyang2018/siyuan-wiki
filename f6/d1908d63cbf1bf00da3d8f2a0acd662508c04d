@@ -1,0 +1,41 @@
+SETUP.md
+  s_481c5d99297242::t_c78c5634d89b63 117
+  s_481c5d99297242::t_07d5b43535d892 21
+README.md
+  s_481c5d99297242::t_6656d6d53cdb6c 104
+  s_481c5d99297242::t_8362471e63e6b5 114
+.skills/llm-wiki/SKILL.md
+  s_481c5d99297242::t_c2e2deef462782 280
+  s_481c5d99297242::t_66310da0aeb5c7 643
+  s_481c5d99297242::t_575c599dc4e9dc 276
+  s_481c5d99297242::t_4b1ac6a9783fe6 609
+  s_481c5d99297242::t_8b4d8845d45e39 587,591,594
+  s_481c5d99297242::t_3692c077e7aa7a 199-207,210,213-216,218-226
+  s_481c5d99297242::t_d30de72ac17a14 256,259,272
+  s_481c5d99297242::t_2de6fde8649eb5 512,514-518
+AGENTS.md
+  s_481c5d99297242::t_baa137d5aa170d 18
+  s_481c5d99297242::t_f1428cd26b0401 24
+  s_481c5d99297242::t_e5f3aa96c70a42 142
+  s_481c5d99297242::t_d6564c6eef864f 16
+  s_481c5d99297242::t_4cec215504d7a9 30
+  s_481c5d99297242::t_943627fad7176a 141
+  s_481c5d99297242::t_61543242d5a7f8 34
+  s_481c5d99297242::t_d31b4ac527fd34 132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "f6d1908d63cbf1bf00da3d8f2a0acd662508c04d",
+  "prompts": {},
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
