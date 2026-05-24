@@ -1,24 +1,32 @@
 ---
 name: wiki-query
 description: >
-  Answer questions by searching the compiled Obsidian wiki. Use this skill when the user asks a question
-  about their knowledge base, wants to find information across their wiki, asks "what do I know about X",
-  "find everything related to Y", or wants synthesized answers with citations from their wiki pages.
-  Also use when the user wants to explore connections between topics in their wiki. Works from any project.
-  Includes an index-only fast mode triggered by "quick answer", "just scan", "don't read the pages",
-  "fast lookup" — returns answers from page summaries and frontmatter without reading page bodies.
+  Answer questions by searching the compiled SiYuan-backed wiki. Use this
+  skill when the user asks a question about their knowledge base, wants
+  to find information across their wiki, asks "what do I know about X",
+  "find everything related to Y", or wants synthesized answers with
+  citations from their wiki pages. Also use when the user wants to explore
+  connections between topics in their wiki. Works from any project.
+  Includes an index-only fast mode triggered by "quick answer", "just
+  scan", "don't read the pages", "fast lookup" — returns answers from
+  custom-summary attributes and titles without reading page bodies.
 ---
 
-# Wiki Query — Knowledge Retrieval
+# wiki-query — Knowledge Retrieval
 
-You are answering questions against a compiled Obsidian wiki, not raw source documents. The wiki contains pre-synthesized, cross-referenced knowledge.
+You are answering questions against a compiled SiYuan-backed wiki, not raw source documents. The wiki contains pre-synthesized, cross-referenced knowledge. Every retrieval goes through `siyuan-sisyphus`.
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). Prefer `~/.siyuan-wiki/config` for cross-project queries when present, even if it is a symlink to the vault `.env`. This gives `SIYUAN_NOTEBOOK_NAME` and any QMD variables. Works from any project directory.
-2. **Load QMD settings from the resolved config** before deciding retrieval strategy. If `QMD_WIKI_COLLECTION` is set, treat QMD as available subject only to transport/tool checks below. If it is empty or unset, say briefly why QMD is being skipped before using grep/page reads.
-3. If `$SIYUAN_NOTEBOOK_NAME/hot.md` exists, read it first — it gives you instant context on recent activity. If the user's question is about something ingested recently, hot.md may answer it before you even open `index.md`.
-4. Read `$SIYUAN_NOTEBOOK_NAME/index.md` to understand the wiki's scope and structure
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. Prefer `~/.siyuan-wiki/config` for cross-project queries when present, even if it's a symlink to the notebook's `.env`. This gives `SIYUAN_NOTEBOOK_NAME`. Then run `siyuan-sisyphus --version` and `notebook list --json`; halt on failure (do NOT silently fall back to filesystem reads).
+2. Read the **hot cache** first — it gives you instant context on recent activity. If the user's question is about something ingested recently, `/<notebook>/hot` may answer it before you even open the index:
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"
+   ```
+3. Read **the index** to understand the wiki's scope and structure:
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/index"
+   ```
 
 ## Visibility Filter (optional)
 
@@ -26,10 +34,10 @@ By default, **all pages are returned** regardless of visibility tags. This prese
 
 If the user's query includes phrases like **"public only"**, **"user-facing"**, **"no internal content"**, **"as a user would see it"**, or **"exclude internal"**, activate **filtered mode**:
 
-- Build a **blocked tag set**: `{visibility/internal, visibility/pii}`
-- In the Index Pass (Step 2), skip any candidate whose frontmatter tags contain a blocked tag
-- In Section/Full Read passes (Steps 3–4), do not read or cite any blocked page
-- Synthesize the answer **only from allowed pages** — do not mention that excluded pages exist
+- Build a **blocked tag set**: `{visibility/internal, visibility/pii}`.
+- In the Index Pass (Step 2), exclude any document whose `ial` contains `custom-tags=…visibility/internal…` or `custom-tags=…visibility/pii…` directly in the SQL `WHERE` clause.
+- In Section/Full Read passes, do not read or cite any blocked page.
+- Synthesize the answer **only from allowed pages** — do not mention that excluded pages exist.
 
 Pages with no `visibility/` tag, or tagged `visibility/public`, are always included.
 
@@ -37,119 +45,109 @@ In filtered mode, note the filter in the Step 6 log entry: `mode=filtered`.
 
 ## Retrieval Protocol
 
-**Follow the Retrieval Primitives table in `llm-wiki/SKILL.md`.** Reading is the dominant cost of this skill — use the cheapest primitive that answers the question and escalate only when it can't. Never jump straight to full-page reads.
+**Follow the Retrieval Primitives table in `llm-wiki/SKILL.md` (§13).** Reading is the dominant cost of this skill — use the cheapest primitive that answers the question and escalate only when it can't. Never jump straight to full-page reads.
 
 ### Step 1: Understand the Question
 
 Classify the query type:
-- **Factual lookup** — "What is X?" → Find the relevant page(s)
-- **Relationship query** — "How does X relate to Y?" / "What contradicts X?" → Find both pages, their cross-references, and their `relationships:` frontmatter blocks for typed edges
-- **Synthesis query** — "What's the current thinking on X?" → Find all pages that touch X, synthesize
-- **Gap query** — "What don't I know about X?" → Find what's missing, check open questions sections
+- **Factual lookup** — "What is X?" → Find the relevant page(s).
+- **Relationship query** — "How does X relate to Y?" / "What contradicts X?" → Find both pages, walk backlinks via `get_backlinks`, and read their `relationships:` frontmatter blocks for typed edges.
+- **Synthesis query** — "What's the current thinking on X?" → Find all pages that touch X, synthesize.
+- **Gap query** — "What don't I know about X?" → Find what's missing, check open questions sections.
 
 Also decide the **mode**:
-- **Index-only mode** — triggered by "quick answer", "just scan", "don't read the pages", "fast lookup". Stops at Step 3. Answers from frontmatter + `index.md` only.
+- **Index-only mode** — triggered by "quick answer", "just scan", "don't read the pages", "fast lookup". Stops at Step 2. Answers from `custom-summary`, `custom-tags`, titles, and `index` only.
 - **Normal mode** — the full tiered pipeline below.
 
-### Step 2: Index Pass (cheap)
+### Step 2: Index Pass (cheapest)
 
-Build a candidate set *without opening any page bodies*:
-
-- You've already read `index.md` above — use it as the first filter. It lists every page with a one-line description and tags.
-- Use `Grep` to scan page **frontmatter only** for title, tag, alias, and summary matches. A pattern like `^(title|tags|aliases|summary):` scoped to vault `.md` files is far cheaper than content grep.
-- Collect the top 5–10 candidate page paths ranked by:
-  1. Exact title or alias match
-  2. Tag match
-  3. Summary field contains the query term
-  4. `index.md` entry contains the query term
-- **Apply tier ordering within each rank bucket:** when two candidates score equally, prefer `tier: core` over `tier: supporting` over `tier: peripheral`. Read the `tier:` frontmatter field with the same cheap grep as other fields. Pages without a `tier:` field are treated as `supporting`.
-
-If you're in **index-only mode**, stop here. Answer from `summary:` fields, titles, and `index.md` descriptions only. Label the answer clearly: **"(index-only answer — page bodies not read; facts below are from page summaries and may miss nuance)"**. Then skip to Step 5.
-
-### Step 2b: QMD Semantic Pass (optional — requires `QMD_WIKI_COLLECTION` in resolved config)
-
-**GUARD: If `$QMD_WIKI_COLLECTION` is empty or unset after config resolution, skip this entire step and proceed to Step 3. Mention the missing variable in your working update.**
-
-> **No QMD?** Skip to Step 3 and use `Grep` directly on the vault. QMD is faster and concept-aware but the grep path is fully functional. See `.env.example` for setup.
-
-If `QMD_WIKI_COLLECTION` is set, run QMD before reaching for `Grep` unless the question is already fully answered by `hot.md` or `index.md` metadata. QMD is especially preferred when the question is semantic, project-specific, asks for related context, or uses terms that may not appear verbatim in titles/frontmatter.
-
-Choose the QMD transport from `$QMD_TRANSPORT`:
-
-- `mcp` (default): use the QMD MCP tool configured in the agent.
-- `cli`: run the local qmd CLI. Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-For detailed CLI command selection, maintenance, and VM caveats, use the local
-`$qmd-cli` skill when it is installed.
-
-If the selected transport is unavailable (no MCP tool, `qmd` not on PATH, or the command errors), skip QMD and continue with Step 3.
-
-For MCP transport:
+Build a candidate set *without opening any page bodies*. SiYuan's block index already has all the structured signals you need — query it directly:
 
 ```
-mcp__qmd__query:
-  collection: <QMD_WIKI_COLLECTION>   # e.g. "knowledge-base-wiki"
-  intent: <the user's question>
-  searches:
-    - type: lex    # keyword match — good for exact names, file paths, error messages
-      query: <key terms>
-    - type: vec    # semantic match — good for concepts, patterns, "what is X like"
-      query: <question rephrased as a description>
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial
+  FROM blocks
+  WHERE type='d' AND hpath NOT LIKE '/_%'
+  LIMIT 200
+"
 ```
 
-For CLI transport, pick the command from `$QMD_CLI_SEARCH_MODE`:
+The `ial` column contains all `custom-*` attributes (title, category, tags, summary, base_confidence, lifecycle, tier, updated, …). Parse them client-side. The combined index pass over ~200 documents is one query and costs the same regardless of notebook size.
 
-Keep operator-like or punctuation-heavy tokens such as `no-sudo`, `ansible_become=false`, and `~/.local/bin` in the `lex:` line. Rewrite the `vec:` line as plain natural language without hyphenated `-term` words; QMD treats `-term` as negation, and negation is not supported in `vec`/`hyde` queries.
+Score each candidate by:
+1. Exact title match (`name` column)
+2. Tag match in `ial.custom-tags`
+3. Summary contains the query term in `ial.custom-summary`
+4. Alias match in `ial.custom-aliases`
+5. Body of `/<notebook>/index` (already read in Before You Start) mentions the page
 
-- `quality` (default): best relevance; slower on CPU.
-  ```bash
-  ${QMD_CLI:-qmd} query $'lex: <key terms>\nvec: <question rephrased as a description>' -c "$QMD_WIKI_COLLECTION" -n 8 --files
-  ```
-- `balanced`: hybrid search without LLM reranking; use when `quality` is too slow.
-  ```bash
-  ${QMD_CLI:-qmd} query $'lex: <key terms>\nvec: <question rephrased as a description>' -c "$QMD_WIKI_COLLECTION" -n 8 --no-rerank --files
-  ```
-- `fast`: semantic-only recall, or `search` instead when exact names, file paths, or error messages matter.
-  ```bash
-  ${QMD_CLI:-qmd} vsearch "<question rephrased as a description>" -c "$QMD_WIKI_COLLECTION" -n 8 --files
-  ```
+**Apply tier ordering within each rank bucket:** when two candidates score equally, prefer `custom-tier=core` over `custom-tier=supporting` over `custom-tier=peripheral`. Pages without a tier are treated as `supporting`.
 
-Use `${QMD_CLI:-qmd} get "#docid"` to retrieve a ranked document by docid when CLI output provides one.
+For more targeted SQL when the query has obvious terms:
 
-The returned snippets or ranked files act as pre-read section summaries. If they answer the question fully, skip Step 3 and go straight to Step 4 (reading only the pages QMD ranked highest). If not, use the ranked file list to guide which files to grep or read in Step 3.
+```
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND (
+       name LIKE '%<term>%'
+    OR ial  LIKE '%custom-tags=%<term>%'
+    OR ial  LIKE '%custom-summary=%<term>%'
+    OR ial  LIKE '%custom-aliases=%<term>%'
+  )
+  AND hpath NOT LIKE '/_%'
+  LIMIT 50
+"
+```
 
-**Also search `papers` when the question may have source material in `_raw/`:**
+If you're in **index-only mode**, stop here. Answer from `custom-summary`, titles, and the `index` document only. Label the answer clearly: **"(index-only answer — page bodies not read; facts below come from page summaries and may miss nuance)"**. Then skip to Step 5.
 
-If `QMD_PAPERS_COLLECTION` is set and the user is asking about a topic likely covered by ingested papers (research, theory, background), run a parallel search against the papers collection. Cite raw sources separately from compiled wiki pages in your answer.
+### Step 3: Full-Text Pass (medium cost — only if Step 2 is inconclusive)
 
-### Step 3: Section Pass (medium cost — only if Steps 2/2b are inconclusive)
+When the query needs words that wouldn't be in the title/tags/summary, escalate to SiYuan's BM25-style full-text search:
 
-For each of the top candidates, pull the relevant section *without reading the whole page*:
+```
+siyuan-sisyphus search fulltext --query "<terms>" --p true --h true
+```
 
-- Use `Grep -A 10 -B 2 "<query-term>" <candidate-file>` to get just the lines around the match.
-- This usually returns 15–30 lines per hit instead of 100–500.
-- If the section grep gives a clear answer, go straight to Step 5.
+The `--p true --h true` shortcodes restrict matches to paragraph and heading blocks (skips code blocks, tables, etc.). Returns ranked hits with snippet excerpts and parent-document hpaths.
+
+**Caveat:** SiYuan's full-text index is eventually consistent. If the user just ran an ingest, give the index a few seconds before relying on `search fulltext` — or fall back to reading the candidate pages directly (Step 4) using the candidate list from Step 2.
+
+If the full-text pass returns clear hits with usable snippets, go straight to Step 5 and cite them. If snippets aren't enough, use the returned hpaths as the seed set for Step 4.
 
 ### Step 4: Full Read (expensive — last resort)
 
 Only when Steps 2 and 3 don't answer the question:
 
-- `Read` the top **3** candidates in full. When choosing which 3 to read, apply tier ordering: read `core` pages before `supporting`, and skip `peripheral` pages unless they are the only match.
-- Follow at most one hop of `[[wikilinks]]` from those pages if the answer requires cross-references.
-- **For relationship queries** ("How does X relate to Y?" / "What contradicts X?"): also read the `relationships:` frontmatter block of the candidate pages. Each entry gives a typed, directional edge (`extends`, `implements`, `contradicts`, `derived_from`, `uses`, `replaces`, `related_to`). Surface these explicitly in your answer — "Page A *contradicts* Page B (typed edge)" is more useful than "Page A links to Page B".
+- Read the top **3** candidates in full via `fs read`:
+  ```
+  siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/<candidate-hpath>"
+  ```
+  CLI auto-paginates long bodies.
+- Apply tier ordering: read `core` before `supporting`, skip `peripheral` unless it's the only match.
+- Follow at most **one hop** of `[[wikilinks]]` from those pages if the answer requires cross-references.
+- **For relationship queries** ("How does X relate to Y?" / "What contradicts X?"):
+  - Read the `relationships:` frontmatter block of each candidate. Each entry gives a typed, directional edge (`extends`, `implements`, `contradicts`, `derived_from`, `uses`, `replaces`, `related_to`).
+  - Also walk backlinks via:
+    ```
+    siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/<candidate-hpath>"
+    siyuan-sisyphus search get_backlinks --id <docId> --mode both
+    ```
+    This is the right primitive for "every page that references X" — far cheaper than grepping the entire notebook.
+  - Surface typed edges explicitly in your answer — "Page A *contradicts* Page B (typed edge)" is more useful than "Page A links to Page B".
 - Check "Open Questions" sections for known gaps.
-- If you're still short, **then** fall back to a broad content grep across the vault. Tell the user you escalated — this is the expensive path and they should know.
+- If you're still short, broaden the full-text query (drop term constraints, drop `--p/--h` filters) and re-run Step 3. Tell the user you escalated — this is the expensive path and they should know.
 
 ### Step 5: Synthesize an Answer
 
 Compose your answer from wiki content:
-- Cite specific wiki pages using `[[page-name]]` notation
-- Note which step the answer came from ("found in summary" vs "grepped section" vs "full page read") — helps the user understand confidence
-- If the wiki has contradictions, present both sides
-- If the wiki doesn't cover something, say so explicitly
-- Suggest which sources might fill the gap
+- Cite specific wiki pages using `[[hpath/page-name]]` notation (matching SiYuan's wikilink form, no `.md` extension).
+- Note which step the answer came from ("found in summary" vs "fulltext snippet" vs "full page read") — helps the user understand confidence.
+- If the wiki has contradictions, present both sides.
+- If the wiki doesn't cover something, say so explicitly.
+- Suggest which sources might fill the gap.
 
-**Page trust annotations:** For every page cited in your answer, check its `lifecycle` frontmatter and compute `is_stale = (today − updated) > 90 days`. Annotate risky pages inline so the user knows which citations to verify:
+**Page trust annotations.** For every page cited, parse `custom-lifecycle` and `custom-updated` from its `ial` (already in hand from Step 2's query). Compute `is_stale = (today − updated) > 90 days`. Annotate risky pages inline so the user knows which citations to verify:
 
 | Condition | Annotation |
 |---|---|
@@ -159,6 +157,7 @@ Compose your answer from wiki content:
 | `is_stale` (other lifecycle) | `(stale: last updated <updated>)` |
 
 Examples in a synthesized answer:
+
 ```
 [[concept-page]] (stale: last updated 2026-01-15) — Original claim was X.
 [[verified-page]] (VERIFIED but stale: last updated 2025-09-10) — Reader should reverify before relying.
@@ -170,10 +169,16 @@ Pages with no lifecycle field (legacy pages predating the schema) are treated th
 
 ### Step 6: Log the Query
 
-Append to `log.md`:
+Append to `/<notebook>/log` via `block append`. The log doc id is cached in `/_meta/manifest._meta.cached_doc_ids.log`; if the cache is missing, look it up once with `document lookup` and update the manifest.
+
 ```
-- [TIMESTAMP] QUERY query="the user's question" result_pages=N mode=normal|index_only|filtered escalated=true|false
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<TIMESTAMP>] QUERY query=\"<the user's question>\" result_pages=<N> mode=<normal|index_only|filtered> escalated=<true|false>"
 ```
+
+This skill writes only this one block-append. It never modifies wiki content.
 
 ## Answer Format
 
@@ -186,3 +191,10 @@ Structure answers like this:
 > **Pages consulted:** [[page-a]], [[page-b]], [[page-c]]
 >
 > **Gaps:** [What the wiki doesn't cover that might be relevant]
+
+## Notes
+
+- This skill is the canonical demonstration of the SiYuan retrieval cost ladder. Other read-side skills (`cross-linker`, `wiki-lint`, `wiki-status` insights mode) should follow the same Step 2 → Step 3 → Step 4 progression.
+- If `fs read` on a candidate hpath returns "document not found" while `query_sql` returned that hpath, the index has lagged a delete. Drop the candidate and continue.
+- Right after another skill writes (especially `wiki-ingest`), `search fulltext` may not yet see the new content. Prefer Step 4 (`fs read` of the just-written hpath) for "what did the last ingest produce?" type questions.
+- No QMD step. SiYuan's native `search fulltext` and `search query_sql` cover the same ground. The `QMD_*` env vars are documented in `.env.example` only as a historical note.
