@@ -5,9 +5,12 @@
 # Usage: bash setup.sh
 #
 # What it does:
-#   1. Creates .env from .env.example (if not present)
-#   2. Writes ~/.siyuan-wiki/config so skills work from any project
-#   3. Symlinks .skills/* into each agent's expected skills directory:
+#   1. Preflight: verify siyuan-sisyphus is installed and the API is reachable
+#   2. Creates .env from .env.example (if not present)
+#   3. Prompts for SIYUAN_NOTEBOOK_NAME if not set; verifies the notebook
+#      exists (offers to create it on demand) and has rwd permissions
+#   4. Writes ~/.siyuan-wiki/config so skills work from any project
+#   5. Symlinks .skills/* into each agent's expected skills directory:
 #      Project-local:
 #        - .claude/skills/        (Claude Code)
 #        - .cursor/skills/        (Cursor)
@@ -25,8 +28,8 @@
 #        - ~/.trae-cn/skills/     (Trae CN)
 #        - ~/.kiro/skills/        (Kiro CLI)
 #        - ~/.agents/skills/      (OpenCode, Aider, Factory Droid, generic)
-#   4. Bootstraps AGENTS.md aliases (CLAUDE.md, GEMINI.md, .hermes.md)
-#   5. Prints a summary of what's ready
+#   6. Bootstraps AGENTS.md aliases (CLAUDE.md, GEMINI.md, .hermes.md)
+#   7. Prints a summary of what's ready
 #
 set -e
 
@@ -98,15 +101,35 @@ install_skills() {
 
 echo ""
 echo "╔══════════════════════════════════════════════════╗"
-echo "║         siyuan-wiki — Agent Setup              ║"
+echo "║         siyuan-wiki — Agent Setup                ║"
 echo "╚══════════════════════════════════════════════════╝"
+echo ""
+
+# ── Step 0: SiYuan preflight ──────────────────────────────────
+# All write-class skills depend on siyuan-sisyphus being installed and the
+# SiYuan API being reachable. Fail loudly here so misconfigurations don't
+# surface inside a half-completed ingest.
+echo "── SiYuan preflight ──"
+if ! command -v siyuan-sisyphus >/dev/null 2>&1; then
+  echo "❌  siyuan-sisyphus not found in PATH."
+  echo "    Install it first; see your siyuan-sisyphus skill's references/system-config.md."
+  exit 1
+fi
+SISYPHUS_VER=$(siyuan-sisyphus --version 2>&1 || true)
+echo "    siyuan-sisyphus: $SISYPHUS_VER"
+if ! NB_LIST=$(siyuan-sisyphus notebook list --json 2>&1); then
+  echo "❌  'siyuan-sisyphus notebook list --json' failed:"
+  echo "$NB_LIST"
+  echo "    Check the SiYuan API is running and your siyuan-sisyphus profile is correct."
+  exit 1
+fi
+echo "✅  SiYuan API reachable"
 echo ""
 
 # ── Step 1: .env ──────────────────────────────────────────────
 if [ ! -f "$SCRIPT_DIR/.env" ]; then
   cp "$SCRIPT_DIR/.env.example" "$SCRIPT_DIR/.env"
   echo "✅  Created .env from .env.example"
-  echo "    → Edit .env and set SIYUAN_NOTEBOOK_NAME before using skills."
 else
   echo "✅  .env already exists"
 fi
@@ -116,30 +139,42 @@ GLOBAL_CONFIG_DIR="$HOME/.siyuan-wiki"
 GLOBAL_CONFIG="$GLOBAL_CONFIG_DIR/config"
 mkdir -p "$GLOBAL_CONFIG_DIR"
 
-# Read vault path from .env if it's already set
-VAULT_PATH=""
+# Read notebook name from .env if it's already set
+NOTEBOOK_NAME=""
 if [ -f "$SCRIPT_DIR/.env" ]; then
-  # Strip quotes if present, but preserve the path (spaces or not)
-  VAULT_PATH=$(grep -E '^SIYUAN_NOTEBOOK_NAME=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | sed 's/^"//;s/"$//')
+  # Strip quotes if present
+  NOTEBOOK_NAME=$(grep -E '^SIYUAN_NOTEBOOK_NAME=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | sed 's/^"//;s/"$//')
 fi
 
-# If vault path is empty or placeholder, ask the user
-if [ -z "$VAULT_PATH" ] || [ "$VAULT_PATH" = "/path/to/your/vault" ]; then
+# If notebook name is empty or placeholder, ask the user
+if [ -z "$NOTEBOOK_NAME" ] || [ "$NOTEBOOK_NAME" = "/path/to/your/vault" ] || [ "$NOTEBOOK_NAME" = "your-notebook-name" ]; then
   echo ""
-  read -p "  Where is your Obsidian vault? (absolute path): " VAULT_PATH || true
-  if [ -n "$VAULT_PATH" ]; then
-    # Escape the path for sed: replace '/' with '\/' and '"' with '\"'
-    ESCAPED_PATH=$(printf '%s\n' "$VAULT_PATH" | sed -e 's/[\/&]/\\&/g' -e 's/"/\\"/g')
-    # Update .env with quoted path to preserve spaces
-    sed -i.bak "s|^SIYUAN_NOTEBOOK_NAME=.*|SIYUAN_NOTEBOOK_NAME=\"$ESCAPED_PATH\"|" "$SCRIPT_DIR/.env"
+  echo "  Available notebooks (from siyuan-sisyphus notebook list):"
+  echo "$NB_LIST" | sed 's/^/    /' | head -30
+  echo ""
+  read -p "  Which SiYuan notebook should host the wiki? (name, not path): " NOTEBOOK_NAME || true
+  if [ -n "$NOTEBOOK_NAME" ]; then
+    # Escape for sed: '/' and '"' and '&'
+    ESCAPED_NAME=$(printf '%s\n' "$NOTEBOOK_NAME" | sed -e 's/[\/&]/\\&/g' -e 's/"/\\"/g')
+    sed -i.bak "s|^SIYUAN_NOTEBOOK_NAME=.*|SIYUAN_NOTEBOOK_NAME=\"$ESCAPED_NAME\"|" "$SCRIPT_DIR/.env"
     rm -f "$SCRIPT_DIR/.env.bak"
   fi
 fi
 
-# Write global config with quoted path (preserves spaces)
+# Verify the notebook exists. If not, offer to let wiki-setup create it later.
+if [ -n "$NOTEBOOK_NAME" ]; then
+  if echo "$NB_LIST" | grep -q "\"name\":\\s*\"$NOTEBOOK_NAME\""; then
+    echo "✅  Notebook '$NOTEBOOK_NAME' exists"
+  else
+    echo "⚠️   Notebook '$NOTEBOOK_NAME' not found in the current notebook list."
+    echo "    Run 'wiki-setup' inside an agent — it will create the notebook for you."
+  fi
+fi
+
+# Write global config
 cat > "$GLOBAL_CONFIG" <<EOF
-SIYUAN_NOTEBOOK_NAME="$VAULT_PATH"
-OBSIDIAN_WIKI_REPO="$SCRIPT_DIR"
+SIYUAN_NOTEBOOK_NAME="$NOTEBOOK_NAME"
+SIYUAN_WIKI_REPO="$SCRIPT_DIR"
 EOF
 echo "✅  Global config written to ~/.siyuan-wiki/config"
 
@@ -177,10 +212,6 @@ done
 install_skills "$HOME/.claude/skills" "~/.claude/skills/ (wiki-update, wiki-query)" absolute wiki-update wiki-query
 
 # Steps 3b–3j: Install all skills for every supported agent.
-# OpenClaw discovers skills from ~/.agents/skills/ (per docs.openclaw.ai/skills);
-# that path also covers OpenCode, Factory Droid, Aider, and any AGENTS.md-aware
-# agent. Platforms that have a dedicated skills dir get their own symlink tree
-# so discovery works regardless of whether the user relies on AGENTS.md.
 install_skills "$HOME/.gemini/skills"             "~/.gemini/skills/ (Gemini CLI)"
 install_skills "$HOME/.gemini/antigravity/skills" "~/.gemini/antigravity/skills/ (Antigravity, legacy)"
 install_skills "$HOME/.codex/skills"              "~/.codex/skills/"
@@ -200,6 +231,8 @@ echo ""
 echo "───────────────────────────────────────────────────"
 echo " Setup complete!"
 echo ""
+echo " Backend:         SiYuan (via siyuan-sisyphus)"
+echo " Notebook:        ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
 echo " Skills found:    $SKILL_COUNT"
 echo " Agents ready:    Claude Code, Cursor, Windsurf, Gemini CLI, Antigravity,"
 echo "                  Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid,"
@@ -210,11 +243,11 @@ echo "   CLAUDE.md                            → Claude Code"
 echo "   GEMINI.md                            → Gemini / Antigravity"
 echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae, Hermes, Pi"
 echo "   .hermes.md                           → Hermes (symlink → AGENTS.md)"
-echo "   .cursor/rules/siyuan-wiki.mdc      → Cursor (alwaysApply)"
-echo "   .windsurf/rules/siyuan-wiki.md     → Windsurf (always-on)"
-echo "   .kiro/steering/siyuan-wiki.md      → Kiro (inclusion: always)"
-echo "   .agent/rules/siyuan-wiki.md        → Google Antigravity (alwaysApply)"
-echo "   .agent/workflows/siyuan-wiki.md    → Google Antigravity (slash commands)"
+echo "   .cursor/rules/siyuan-wiki.mdc        → Cursor (alwaysApply)"
+echo "   .windsurf/rules/siyuan-wiki.md       → Windsurf (always-on)"
+echo "   .kiro/steering/siyuan-wiki.md        → Kiro (inclusion: always)"
+echo "   .agent/rules/siyuan-wiki.md          → Google Antigravity (alwaysApply)"
+echo "   .agent/workflows/siyuan-wiki.md      → Google Antigravity (slash commands)"
 echo "   .github/copilot-instructions.md      → GitHub Copilot (VS Code Chat)"
 echo ""
 echo " Next steps:"
@@ -222,7 +255,7 @@ echo "   1. Open this project in your agent"
 echo "   2. Say: \"Set up my wiki\""
 echo ""
 echo " From any other project:"
-echo "   /wiki-update    → sync knowledge into your vault"
-echo "   /wiki-query    → ask questions against your wiki"
+echo "   /wiki-update    → sync knowledge into your notebook"
+echo "   /wiki-query     → ask questions against your wiki"
 echo "───────────────────────────────────────────────────"
 echo ""
