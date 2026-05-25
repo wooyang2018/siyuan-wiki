@@ -34,11 +34,11 @@ If no query is given, default to **recent sessions mode**: ingest the last 5 unp
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`.
-2. Read `$SIYUAN_NOTEBOOK_NAME/.manifest.json` → know what's already ingested.
-3. Read `$SIYUAN_NOTEBOOK_NAME/hot.md` if it exists → warm context on recent wiki activity.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and the relevant `<TOOL>_HISTORY_PATH` for the dispatched agent (e.g. `CLAUDE_HISTORY_PATH`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest: `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`. Strip the ` ```json … ``` ` fence and parse. If the document does not exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` (`fs read`) for the page inventory and `/<SIYUAN_NOTEBOOK_NAME>/hot` for recent-activity context.
 
----
 
 ## Step 1: Locate the Agent's History Root
 
@@ -117,7 +117,7 @@ If a query was given, score each session in the inventory without opening full s
 1. **Name/title match** — does the session name or thread title contain the query terms? Score: +3
 2. **CWD/project match** — does the working directory suggest the right project? Score: +2
 3. **Recency** — sessions from the last 90 days score higher than older ones. Score: +1 per 30-day recency bracket (max +3)
-4. **Already ingested** — if this session was previously ingested and the wiki page already covers the query (check `hot.md` + `index.md`), flag as "covered" but still show in results
+4. **Already ingested** — if this session was previously ingested and the wiki page already covers the query (check `/<SIYUAN_NOTEBOOK_NAME>/hot` + `/<SIYUAN_NOTEBOOK_NAME>/index`), flag as "covered" but still show in results
 
 Select the **top 3–5 sessions** by score. If no query was given, select the 5 most recent unprocessed sessions.
 
@@ -172,7 +172,7 @@ Open each selected session file and extract only the content relevant to the que
 
 For each extracted blob, determine where it belongs in the wiki:
 
-1. **Check if a wiki page already covers this** — grep `index.md` and page frontmatter for the topic. If yes, update the existing page rather than creating a new one.
+1. **Check if a wiki page already covers this** — grep `/<SIYUAN_NOTEBOOK_NAME>/index` and page frontmatter for the topic. If yes, update the existing page rather than creating a new one.
 2. **Determine category** using standard rules (from `llm-wiki/SKILL.md`):
    - Technique / how-to → `skills/`
    - Abstract concept / pattern → `concepts/`
@@ -192,7 +192,7 @@ For each extracted blob, determine where it belongs in the wiki:
    ---
    ```
    Set `sources` with the agent prefix so `memory-bridge` can find it later.
-4. **Add cross-links** to related wiki pages found in `index.md`.
+4. **Add cross-links** to related wiki pages found in `/<SIYUAN_NOTEBOOK_NAME>/index`.
 
 Distillation rules (same as all ingest skills):
 - Extract durable knowledge, not operational telemetry
@@ -232,7 +232,7 @@ If a query was given but no relevant sessions were found, say so explicitly: "No
 
 ## Step 7: Update Tracking Files
 
-Update `.manifest.json` for each session file processed:
+Update `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` for each session file processed:
 ```json
 {
   "<path>": {
@@ -245,12 +245,16 @@ Update `.manifest.json` for each session file processed:
 }
 ```
 
-Append to `log.md`:
+Append one timestamped line to the cached `/log` doc id:
+
 ```
-- [TIMESTAMP] WIKI-AGENT agent=<agent> query="<query>" sessions_searched=N sessions_ingested=M pages_created=X pages_updated=Y
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] WIKI-AGENT agent=<agent> query=\"<query>\" sessions_searched=N sessions_ingested=M pages_created=X pages_updated=Y"
 ```
 
-Update `hot.md` with a one-line summary of what was ingested.
+Update `/<SIYUAN_NOTEBOOK_NAME>/hot` with a one-line summary of what was ingested.
 
 ---
 
@@ -276,37 +280,55 @@ These are the primary use cases this skill is designed for:
 **No query — just "catch me up on recent Pi work"**
 → `/wiki-pi` — ingests last 5 Pi sessions and returns a summary
 
-## QMD Refresh After Vault Writes
+## Writing Pages with `siyuan-sisyphus`
 
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
+Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `document set-attr` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
 
-Use `$QMD_CLI` if set; otherwise use `qmd`.
+```
+# 1. Whole-page write (creates the document and any missing parents)
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
+  --markdown "<full body including --- YAML --- frontmatter and the markdown content>" \
+  --overwrite
 
-```bash
-${QMD_CLI:-qmd} update
+# 2. Look up the doc id, mirror frontmatter into custom-* attrs
+DOC_ID=$(siyuan-sisyphus document lookup \
+  --notebook "<SIYUAN_NOTEBOOK_ID>" \
+  --hpath "/<category>/<slug>" \
+  --json | jq -r '.id')
+siyuan-sisyphus document set-attr \
+  --id "$DOC_ID" \
+  --attrs-json '{"custom-title":"…","custom-category":"…","custom-tags":"a,b,c","custom-summary":"…","custom-base-confidence":"0.42","custom-lifecycle":"draft","custom-tier":"supporting","custom-updated":"…"}'
 ```
 
-If the output says vectors are needed or embeddings may be stale, run:
+Multi-line markdown bodies MUST go through `fs write --overwrite` — `block update` truncates multi-paragraph content. For incremental appends to an existing page (e.g. journal entries), use `block append --parent-id <docId> --data-type markdown --data "<line>"`.
 
-```bash
-${QMD_CLI:-qmd} embed
+After all pages have been written and their attrs set, perform the manifest/log/hot/index updates as a single batch (see the manifest update section below or in the corresponding step):
+
+```
+# Manifest read-mutate-write held until everything else has succeeded
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# … strip ```json … ``` fence, parse, mutate, re-serialize, re-wrap …
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --markdown "<rebuilt manifest>" \
+  --overwrite
+
+# log: append one line via cached log doc id
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] <one-line summary>"
+
+# index / hot: rebuild from a fresh registry query, then fs write --overwrite
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot"   --overwrite --markdown "<rebuilt-hot>"
 ```
 
-Verify the collection with either:
+Hold the manifest write until pages, index, log, and hot all wrote successfully — a mid-write crash will not then leave the manifest claiming pages that don't exist.
 
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`

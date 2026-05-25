@@ -11,13 +11,15 @@ description: >
 
 # Memory Bridge — Cross-Tool Knowledge Browser
 
-You are helping the user browse and compare their Obsidian wiki knowledge filtered by which AI tool originally produced it. The wiki tracks source provenance in `.manifest.json` and page `sources:` frontmatter — this skill surfaces that metadata as a navigable view.
+You are helping the user browse and compare their SiYuan-backed wiki knowledge filtered by which AI tool originally produced it. The wiki tracks source provenance in `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` and page `sources:` frontmatter — this skill surfaces that metadata as a navigable view.
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`.
-2. Read `$SIYUAN_NOTEBOOK_NAME/.manifest.json` — this is the source-of-truth for what tool produced what.
-3. Read `$SIYUAN_NOTEBOOK_NAME/index.md` for page titles and one-line descriptions.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and any tool-specific source paths.
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a read-class skill — any of `r` / `rw` / `rwd` is acceptable.
+3. Read the manifest: `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`. Strip the ` ```json … ``` ` fence and parse. If the document does not exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` (`fs read`) for the page inventory and `/<SIYUAN_NOTEBOOK_NAME>/hot` for recent-activity context.
+
 
 ## Commands
 
@@ -35,7 +37,7 @@ Recognized tool names: `claude`, `codex`, `hermes`, `openclaw`, `copilot`, `pi`,
 
 ## Step 1: Build the Source Map
 
-Read `.manifest.json`. For each source entry, extract:
+Read `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`. For each source entry, extract:
 - `source_type` — maps to tool name:
   - `claude_conversation`, `claude_memory`, `claude_audit_log`, `claude_desktop_session` → `claude`
   - `codex_rollout`, `codex_index`, `codex_history` → `codex`
@@ -81,15 +83,28 @@ Filter `tool_pages[<tool>]` and present as a grouped list:
 ...
 ```
 
-Read frontmatter for the listed pages (grep for `^(title|category|tags|updated):`) — do not read full page bodies unless the user asks.
+Frontmatter for the listed pages comes from a single query rather than per-page reads — the `ial` column on each document already carries `custom-title`, `custom-category`, `custom-tags`, `custom-updated`:
+
+```
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>'
+    AND id IN ('<id1>','<id2>',…)
+  LIMIT 200
+"
+```
+
+Parse `custom-*` keys out of `ial`. Do not read full page bodies unless the user asks.
 
 ### Search Mode
 
-Within the filtered page set, run:
+Within the filtered page set, run a server-side fulltext pass scoped to the notebook:
+
 ```
-grep -l "<topic>" <pages in tool set>
+siyuan-sisyphus search fulltext --query "<topic>" --json
 ```
-Then grep section headers (`^##`) around matches to give context without full reads. Present results as a ranked list with the matching excerpt.
+
+Filter hits down to ids that appear in `tool_pages[<tool>]`. For each surviving hit, the response already contains the matching block excerpt — no separate body read is needed. Present results as a ranked list with the matching excerpt.
 
 ### Diff Mode
 
@@ -107,7 +122,7 @@ Present:
 
 ### Only in <tool-a> (<N> pages)
 These concepts exist in your wiki from <tool-a> sessions but <tool-b> has never touched them.
-<list with one-line descriptions from index.md>
+<list with one-line descriptions from the /index document>
 
 ### Only in <tool-b> (<N> pages)
 <list>
@@ -140,7 +155,7 @@ impl-validator check:
   goal: "Browse/diff wiki knowledge by source tool and surface cross-tool blind spots"
   artifacts: [the output you just generated]
   checks:
-    - Did you correctly parse source_type from .manifest.json?
+    - Did you correctly parse source_type from /<SIYUAN_NOTEBOOK_NAME>/_meta/manifest?
     - Are page counts plausible (not 0 unless vault is empty)?
     - Is the diff symmetric (a−b and b−a are disjoint)?
     - Did you avoid reading full page bodies when not needed?
@@ -150,14 +165,20 @@ Apply any issues it surfaces before presenting output to the user.
 
 ## Step 4: Log
 
-Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
+Append one line to the cached `/log` doc id (look it up once via `document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"` and cache the id back to `manifest._meta.cached_doc_ids` if the manifest doesn't already carry it):
+
 ```
-- [TIMESTAMP] MEMORY-BRIDGE mode=<browse|search|diff|map> tool=<tool> pages_shown=N
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] MEMORY-BRIDGE mode=<browse|search|diff|map> tool=<tool> pages_shown=N"
 ```
+
+(memory-bridge is read-class — this log entry is optional. Skip it if you don't want to leave traces.)
 
 ## Output Conventions
 
 - Always show page counts so the user can calibrate how much knowledge is in each tool's silo.
 - Use `[[wikilinks]]` for page references (or standard Markdown links if `SIYUAN_LINK_FORMAT=markdown` is set).
 - In diff mode, call out the most *surprising* asymmetry explicitly — that's the insight the user came for.
-- If `.manifest.json` is empty or missing, say so clearly and suggest running `/wiki-history-ingest` first.
+- If `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` is empty or missing, say so clearly and suggest running `/wiki-history-ingest` first.

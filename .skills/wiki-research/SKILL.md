@@ -2,29 +2,26 @@
 name: wiki-research
 description: >
   Autonomously research a topic via multi-round web search, synthesize findings, and file structured
-  results into the Obsidian wiki. Use this skill when the user says "/wiki-research [topic]",
+  results into the SiYuan-backed wiki. Use this skill when the user says "/wiki-research [topic]",
   "research X", "find everything about Y", "do a deep dive on Z", "autonomous research on X",
   or wants comprehensive, web-sourced knowledge on a topic filed directly into their wiki.
 ---
 
 # Wiki Research — Autonomous Multi-Round Research
 
-You are running an autonomous research loop on a topic, synthesizing what you find, and filing the results into the Obsidian wiki as permanent knowledge.
+You are running an autonomous research loop on a topic, synthesizing what you find, and filing the results into the SiYuan-backed wiki as permanent knowledge.
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_LINK_FORMAT` (default: `wikilink`).
-2. Read `$SIYUAN_NOTEBOOK_NAME/index.md` to understand what's already in the wiki — don't re-research things the wiki covers well
-3. Read `$SIYUAN_NOTEBOOK_NAME/hot.md` if it exists — it surfaces recent context
-4. Check `$SIYUAN_NOTEBOOK_NAME/references/research-config.md` if it exists — it may define source preferences, domains to skip, or confidence rules for this vault
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `SIYUAN_LINK_FORMAT` (default `wikilink`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest: `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`. Strip the ` ```json … ``` ` fence and parse. If the document does not exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` (`fs read`) for the page inventory and `/<SIYUAN_NOTEBOOK_NAME>/hot` for recent-activity context.
 
-When writing internal links in generated pages, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `SIYUAN_LINK_FORMAT` value.
-
-Confirm the research topic with the user if it's ambiguous. Then proceed.
 
 ## Research Configuration (optional)
 
-If `references/research-config.md` exists in the vault, read it and apply any rules it defines:
+If `references/research-config.md` exists in the notebook, read it and apply any rules it defines:
 - Source preferences (e.g., prefer academic sources, avoid certain domains)
 - Domains to skip
 - Confidence scoring adjustments
@@ -169,11 +166,11 @@ After filing all pages:
 - Every source page should link to the concept pages it informed
 - The synthesis page should link to all concept, entity, and source pages produced
 
-Check `index.md` for existing pages on the same topics — merge into existing pages rather than creating duplicates.
+Check `/<SIYUAN_NOTEBOOK_NAME>/index` for existing pages on the same topics — merge into existing pages rather than creating duplicates.
 
 ## Update Tracking Files
 
-**`.manifest.json`** — Add a `research` entry:
+**`/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`** — Add a `research` entry:
 ```json
 {
   "type": "research",
@@ -186,14 +183,66 @@ Check `index.md` for existing pages on the same topics — merge into existing p
 }
 ```
 
-**`index.md`** — Add all new pages under their respective sections.
+**`/<SIYUAN_NOTEBOOK_NAME>/index`** — Add all new pages under their respective sections.
 
-**`log.md`** — Append:
+**`/<SIYUAN_NOTEBOOK_NAME>/log`** — Append:
 ```
 - [TIMESTAMP] WIKI_RESEARCH topic="<topic>" rounds=N sources_fetched=N pages_created=M
 ```
 
-**`hot.md`** — Update **Recent Activity** with the research topic and core finding. Update **Active Threads** if this is ongoing. Update `updated` timestamp.
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Update **Recent Activity** with the research topic and core finding. Update **Active Threads** if this is ongoing. Update `updated` timestamp.
+
+## Writing Pages with `siyuan-sisyphus`
+
+Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `document set-attr` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
+
+```
+# 1. Whole-page write (creates the document and any missing parents)
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
+  --markdown "<full body including --- YAML --- frontmatter and the markdown content>" \
+  --overwrite
+
+# 2. Look up the doc id, mirror frontmatter into custom-* attrs
+DOC_ID=$(siyuan-sisyphus document lookup \
+  --notebook "<SIYUAN_NOTEBOOK_ID>" \
+  --hpath "/<category>/<slug>" \
+  --json | jq -r '.id')
+siyuan-sisyphus document set-attr \
+  --id "$DOC_ID" \
+  --attrs-json '{"custom-title":"…","custom-category":"…","custom-tags":"a,b,c","custom-summary":"…","custom-base-confidence":"0.42","custom-lifecycle":"draft","custom-tier":"supporting","custom-updated":"…"}'
+```
+
+Multi-line markdown bodies MUST go through `fs write --overwrite` — `block update` truncates multi-paragraph content. For incremental appends to an existing page (e.g. journal entries), use `block append --parent-id <docId> --data-type markdown --data "<line>"`.
+
+After all pages have been written and their attrs set, perform the manifest/log/hot/index updates as a single batch (see the manifest update section below or in the corresponding step):
+
+```
+# Manifest read-mutate-write held until everything else has succeeded
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# … strip ```json … ``` fence, parse, mutate, re-serialize, re-wrap …
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --markdown "<rebuilt manifest>" \
+  --overwrite
+
+# log: append one line via cached log doc id
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] <one-line summary>"
+
+# index / hot: rebuild from a fresh registry query, then fs write --overwrite
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot"   --overwrite --markdown "<rebuilt-hot>"
+```
+
+Hold the manifest write until pages, index, log, and hot all wrote successfully — a mid-write crash will not then leave the manifest claiming pages that don't exist.
 
 ## Quality Checklist
 
@@ -203,39 +252,4 @@ Check `index.md` for existing pages on the same topics — merge into existing p
 - [ ] Concept and entity pages written for significant items
 - [ ] Contradictions flagged in synthesis page
 - [ ] All pages cross-linked
-- [ ] `index.md`, `log.md`, `hot.md`, `.manifest.json` updated
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`
+- [ ] `/<SIYUAN_NOTEBOOK_NAME>/index`, `/<SIYUAN_NOTEBOOK_NAME>/log`, `/<SIYUAN_NOTEBOOK_NAME>/hot`, `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` updated

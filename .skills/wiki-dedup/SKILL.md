@@ -1,7 +1,7 @@
 ---
 name: wiki-dedup
 description: >
-  Scan the Obsidian wiki for page-level identity collisions — different pages covering the same
+  Scan the SiYuan-backed wiki for page-level identity collisions — different pages covering the same
   concept under different names (e.g. "RSC" vs "React Server Components") — and merge them.
   Use this skill when the user says "dedup my wiki", "find duplicate pages", "merge duplicates",
   "identity resolution", "consolidate my wiki", "I have duplicate pages", or "my wiki has two pages
@@ -17,9 +17,11 @@ You are finding and merging wiki pages that cover the same concept under differe
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_LINK_FORMAT`.
-2. Read `index.md` to get the full page inventory with one-line descriptions and tags.
-3. Read `log.md` briefly — if a dedup run just happened, note what was already merged.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `SIYUAN_LINK_FORMAT` (default `wikilink`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest: `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`. Strip the ` ```json … ``` ` fence and parse. If the document does not exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` (`fs read`) for the page inventory and `/<SIYUAN_NOTEBOOK_NAME>/hot` for recent-activity context.
+
 
 ## Modes
 
@@ -33,16 +35,36 @@ If the user doesn't specify, run in **Audit** mode and present findings before a
 
 ## Step 1: Build the Page Registry
 
-Glob all `.md` files in the vault (excluding `_archives/`, `_raw/`, `.obsidian/`, `index.md`, `log.md`, `hot.md`, `_insights.md`, and any file that contains `redirects_to:` in its frontmatter — those are already merged redirect stubs).
+A single SQL query against the notebook block index pulls every live document with the metadata the dedup pass needs — title, aliases, tags, category prefix, summary — without ever reading a page body:
 
-For each remaining page, extract from frontmatter:
-- `node_id` — relative path from vault root, without `.md`
-- `title` — frontmatter `title` field
-- `aliases` — frontmatter `aliases` list (may be absent)
-- `tags` — frontmatter `tags` list
-- `category` — directory prefix
+```
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d'
+    AND box='<SIYUAN_NOTEBOOK_ID>'
+    AND hpath NOT LIKE '/_%'
+    AND hpath NOT LIKE '%/index'
+    AND hpath NOT LIKE '%/log'
+    AND hpath NOT LIKE '%/hot'
+    AND hpath NOT LIKE '%/_insights'
+  LIMIT 1000
+"
+```
 
-Build a lookup table: `node_id → {title, aliases, tags, category, summary}`.
+The `hpath NOT LIKE '/_%'` predicate excludes `_archives/`, `_raw/`, `_staging/`, `_meta/`, and any other top-level underscore-prefixed subtree in one shot.
+
+For each row, parse the `ial` column (it's a string like `{:title="…" custom-tags="a,b" custom-aliases="x|y" custom-category="concepts" custom-summary="…" custom-redirects-to=""}`) and extract:
+- `node_id` — the document id (use this, not the hpath, as the stable key — survives renames)
+- `hpath` — for display only
+- `title` — `custom-title` or `title` from `ial`
+- `aliases` — `custom-aliases` (split on `|`)
+- `tags` — `custom-tags` (split on `,`)
+- `category` — leading hpath segment (`hpath.split('/')[1]`)
+- `summary` — `custom-summary`
+
+Skip any row where `custom-redirects-to` is non-empty — those are already-merged redirect stubs.
+
+Build a lookup table: `node_id → {hpath, title, aliases, tags, category, summary}`.
 
 ## Step 2: Detect Candidate Pairs
 
@@ -88,7 +110,7 @@ Only carry HIGH and MEDIUM candidates into Step 3.
 
 ### 2d. Quick exit rule
 
-If the vault has fewer than 10 pages, skip the pair loop and report "vault too small to have meaningful duplicates". If the vault has more than 500 pages, process candidates in batches of 50 pairs — pause and report progress between batches.
+If the notebook has fewer than 10 pages, skip the pair loop and report "vault too small to have meaningful duplicates". If the notebook has more than 500 pages, process candidates in batches of 50 pairs — pause and report progress between batches.
 
 ## Step 3: Semantic Verdict
 
@@ -155,7 +177,7 @@ In **auto-merge mode**: only process HIGH-confidence (`score ≥ 0.90`) merges w
 
 Apply these tiebreakers in order until one wins:
 
-1. **More incoming wikilinks** — grep the vault for `[[node_id]]` references; higher count wins
+1. **More incoming wikilinks** — `siyuan-sisyphus search get_backlinks --id <secondary-doc-id> --mode both` and `--id <canonical-doc-id> --mode both`; higher count wins. This is server-maintained and far cheaper than scanning page bodies.
 2. **Richer content** — longer page body (more lines) wins
 3. **More sources** — larger `sources:` list wins
 4. **Title length** — longer, more descriptive title wins (e.g. "React Server Components" beats "RSC")
@@ -195,38 +217,52 @@ This page has been merged into [[<canonical page title>]].
 
 The `redirects_to:` field tells any skill reading this page to follow the redirect rather than treat it as content.
 
-### 5d: Rewrite wikilinks vault-wide
+### 5d: Rewrite wikilinks notebook-wide
 
-Grep the entire vault for any link pointing at the secondary slug:
+Get the precise list of pages to edit from the backlink index, not from a body grep:
 
-- `[[secondary-slug]]` → `[[canonical-slug]]`
-- `[[secondary-slug|display text]]` → `[[canonical-slug|display text]]`
-- If `SIYUAN_LINK_FORMAT=markdown`: `[text](../path/to/secondary.md)` → `[text](../path/to/canonical.md)`
+```
+siyuan-sisyphus search get_backlinks --id <secondary-doc-id> --mode both --json
+```
+
+For each backlink source page, edit one file at a time. **Use `fs replace` for targeted string substitution** — multi-line markdown bodies must not go through `block update` (it truncates):
+
+```
+siyuan-sisyphus fs replace \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<source-hpath>" \
+  --old "[[<secondary-slug>]]" \
+  --new "[[<canonical-slug>]]"
+```
+
+Repeat for the aliased form `[[<secondary-slug>|display text]]` and, if `SIYUAN_LINK_FORMAT=markdown`, the bracket-link form `[text](../path/to/secondary)` → `[text](../path/to/canonical)`. (No `.md` suffix — SiYuan markdown links omit it.)
 
 **Safety rules:**
-- Never rewrite inside code blocks (``` fences or `inline code`)
-- Never rewrite inside the redirect stub itself (that's the one place the old slug should remain legible)
-- Never use `rm` or destructive shell ops — only Edit/Write tools
-- Rewrite one file at a time, verifying each before moving on
-- If a file has zero occurrences, skip it
+- `fs replace` will fail loudly if the `--old` string isn't found exactly once; use that as the dry-run signal. If it's needed in a code block too, use a longer surrounding context in `--old` to disambiguate.
+- Never rewrite inside the redirect stub itself (that's the one place the old slug should remain legible).
+- Never use destructive shell ops — only `fs replace` / `fs write --overwrite`.
+- After each file, re-run `get_backlinks --id <secondary-doc-id> --mode both` and confirm the count decremented as expected.
 
 ### 5e: Update tracking files
 
-**`index.md`** — Remove the secondary page's entry. Update the canonical page's entry with the merged summary.
+**`/<SIYUAN_NOTEBOOK_NAME>/index`** — Remove the secondary page's entry. Update the canonical page's entry with the merged summary.
 
-**`.manifest.json`** — For the secondary page's source entries: add `"merged_into": "<canonical node_id>"` to each. For the canonical page: merge in the secondary's `pages_created` and `pages_updated` lists.
+**`/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`** — For the secondary page's source entries: add `"merged_into": "<canonical node_id>"` to each. For the canonical page: merge in the secondary's `pages_created` and `pages_updated` lists.
 
-**`hot.md`** — Update Recent Activity: "Merged N duplicate pairs; canonical pages updated."
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Update Recent Activity: "Merged N duplicate pairs; canonical pages updated."
 
 ### 5f: Final check
 
-After all merges, grep the vault for any remaining `[[secondary-slug]]` references (in non-stub files). If any survive, report them — the rewrite step may have missed a non-standard link format.
+After all merges, run `siyuan-sisyphus search get_backlinks --id <secondary-doc-id> --mode both` one more time. The only remaining backlinks should be the redirect stub itself. If any non-stub references survive, report them — the rewrite step may have missed a non-standard link format (e.g. relative path link with unusual depth, or `((<doc-id>))` block reference syntax that points at a sub-block of the secondary page).
 
 ## Step 6: Log
 
-Append to `log.md`:
+Append one line to the cached `/log` doc id:
+
 ```
-- [TIMESTAMP] DEDUP mode=audit|merge|auto-merge pages_scanned=N pairs_found=M merged=X kept_separate=Y needs_review=Z wikilinks_rewritten=W
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] DEDUP mode=audit|merge|auto-merge pages_scanned=N pairs_found=M merged=X kept_separate=Y needs_review=Z wikilinks_rewritten=W"
 ```
 
 ## Redirect Stub Handling
@@ -238,6 +274,58 @@ Other skills should handle redirect stubs as follows:
 - **`wiki-lint`** — validate that every `redirects_to:` wikilink resolves to an existing, non-stub page (a redirect chain — stub pointing to stub — is an error)
 - **`cross-linker`** — treat redirect stubs as non-targets; never add a new `[[wikilink]]` pointing at a stub page
 
+## Writing Pages with `siyuan-sisyphus`
+
+Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `document set-attr` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
+
+```
+# 1. Whole-page write (creates the document and any missing parents)
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
+  --markdown "<full body including --- YAML --- frontmatter and the markdown content>" \
+  --overwrite
+
+# 2. Look up the doc id, mirror frontmatter into custom-* attrs
+DOC_ID=$(siyuan-sisyphus document lookup \
+  --notebook "<SIYUAN_NOTEBOOK_ID>" \
+  --hpath "/<category>/<slug>" \
+  --json | jq -r '.id')
+siyuan-sisyphus document set-attr \
+  --id "$DOC_ID" \
+  --attrs-json '{"custom-title":"…","custom-category":"…","custom-tags":"a,b,c","custom-summary":"…","custom-base-confidence":"0.42","custom-lifecycle":"draft","custom-tier":"supporting","custom-updated":"…"}'
+```
+
+Multi-line markdown bodies MUST go through `fs write --overwrite` — `block update` truncates multi-paragraph content. For incremental appends to an existing page (e.g. journal entries), use `block append --parent-id <docId> --data-type markdown --data "<line>"`.
+
+After all pages have been written and their attrs set, perform the manifest/log/hot/index updates as a single batch (see the manifest update section below or in the corresponding step):
+
+```
+# Manifest read-mutate-write held until everything else has succeeded
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# … strip ```json … ``` fence, parse, mutate, re-serialize, re-wrap …
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --markdown "<rebuilt manifest>" \
+  --overwrite
+
+# log: append one line via cached log doc id
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] <one-line summary>"
+
+# index / hot: rebuild from a fresh registry query, then fs write --overwrite
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot"   --overwrite --markdown "<rebuilt-hot>"
+```
+
+Hold the manifest write until pages, index, log, and hot all wrote successfully — a mid-write crash will not then leave the manifest claiming pages that don't exist.
+
 ## Tips
 
 - **Audit first, always.** Even in auto-merge mode, the audit report is shown. Read it before trusting the results.
@@ -245,38 +333,3 @@ Other skills should handle redirect stubs as follows:
 - **Abbreviations are the most common case.** "GPT" / "GPT-4" / "GPT4", "RSC" / "React Server Components", "LLM" / "Large Language Models" — these score high on substring containment and are almost always safe to merge.
 - **Different versions are not duplicates.** "GPT-3" and "GPT-4" are related but distinct. "fine-tuning" and "fine-tuning-llms" may be distinct (technique vs. specific application).
 - **Run `cross-linker` after dedup.** The redirect stubs leave the graph in a slightly inconsistent state. Cross-linker will tighten it up.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`

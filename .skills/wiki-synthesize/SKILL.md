@@ -1,11 +1,11 @@
 ---
 name: wiki-synthesize
 description: >
-  Systematically discover synthesis opportunities across the Obsidian wiki — pairs or clusters of
+  Systematically discover synthesis opportunities across the SiYuan-backed wiki — pairs or clusters of
   concepts that co-occur frequently across pages but have no synthesis page connecting them. Creates
   new synthesis/ pages that draw explicit cross-cutting conclusions. Use when the user says "synthesize
   my wiki", "find connections", "what concepts keep coming up together", "/wiki-synthesize", or after
-  a large ingest when the vault has grown significantly.
+  a large ingest when the notebook has grown significantly.
 ---
 
 # Wiki Synthesize — First-Class Synthesis Discovery
@@ -14,16 +14,15 @@ You are scanning the wiki for concepts that co-occur across many pages but have 
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_LINK_FORMAT` (default: `wikilink`).
-2. Read `index.md` to get the full page inventory.
-3. Read `hot.md` if it exists — it surfaces recent activity and active threads that may already point to synthesis opportunities.
-4. Read `_meta/taxonomy.md` to understand the tag vocabulary.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `SIYUAN_LINK_FORMAT` (default `wikilink`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest: `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`. Strip the ` ```json … ``` ` fence and parse. If the document does not exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` (`fs read`) for the page inventory and `/<SIYUAN_NOTEBOOK_NAME>/hot` for recent-activity context.
 
-When writing internal links in synthesis pages, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `SIYUAN_LINK_FORMAT` value.
 
 ## Step 1: Build the Co-occurrence Map
 
-Scan every non-special page in the vault (skip `index.md`, `log.md`, `hot.md`, `_insights.md`, `_meta/*`, `_archives/*`, `_raw/*`).
+Scan every non-special page in the notebook (skip `/<SIYUAN_NOTEBOOK_NAME>/index`, `/<SIYUAN_NOTEBOOK_NAME>/log`, `/<SIYUAN_NOTEBOOK_NAME>/hot`, `_insights.md`, `_meta/*`, `_archives/*`, `_raw/*`).
 
 For each page, collect:
 - All `[[wikilinks]]` it contains (outgoing links)
@@ -32,13 +31,15 @@ For each page, collect:
 
 Build a co-occurrence matrix: for every pair of concept/entity pages (A, B), count how many other pages link to **both** A and B. This is their co-occurrence score.
 
-You don't need to be exhaustive — aim for the top 20-30 pairs by co-occurrence score. Use Grep to find backlinks efficiently:
+You don't need to be exhaustive — aim for the top 20-30 pairs by co-occurrence score. Use the server-maintained backlink index instead of a body grep:
 
-```bash
-grep -rl "\[\[ConceptA\]\]" "$SIYUAN_NOTEBOOK_NAME" --include="*.md"
+```
+# For each top candidate concept page, get all pages that link to it
+DOC_ID=$(siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/concepts/<concept-slug>" --json | jq -r '.id')
+siyuan-sisyphus search get_backlinks --id "$DOC_ID" --mode both --json
 ```
 
-Run this for your top candidate concepts and intersect the result sets.
+Intersect the resulting page-id sets to find pages that link to both concepts in a candidate pair. This is `O(deg)` per concept rather than a full notebook scan, and unlike a markdown grep it catches both `[[wikilinks]]` and `((blockref))` references uniformly.
 
 ## Step 2: Filter Out Already-Synthesized Pairs
 
@@ -143,14 +144,66 @@ Skipped (consider next time):
 
 ## Step 7: Update Special Files
 
-**`index.md`** — Add entries for all new synthesis pages.
+**`/<SIYUAN_NOTEBOOK_NAME>/index`** — Add entries for all new synthesis pages.
 
-**`log.md`** — Append:
+**`/<SIYUAN_NOTEBOOK_NAME>/log`** — Append:
 ```
 - [TIMESTAMP] WIKI_SYNTHESIZE pages_scanned=N synthesis_created=M candidates_skipped=K
 ```
 
-**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with what was synthesized — e.g. "Synthesized 5 cross-cutting pages: Caching × Consistency, Testing × Observability, …". Update **Active Threads** with any open questions the synthesis surfaced. Update `updated` timestamp.
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with what was synthesized — e.g. "Synthesized 5 cross-cutting pages: Caching × Consistency, Testing × Observability, …". Update **Active Threads** with any open questions the synthesis surfaced. Update `updated` timestamp.
+
+## Writing Pages with `siyuan-sisyphus`
+
+Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `document set-attr` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
+
+```
+# 1. Whole-page write (creates the document and any missing parents)
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
+  --markdown "<full body including --- YAML --- frontmatter and the markdown content>" \
+  --overwrite
+
+# 2. Look up the doc id, mirror frontmatter into custom-* attrs
+DOC_ID=$(siyuan-sisyphus document lookup \
+  --notebook "<SIYUAN_NOTEBOOK_ID>" \
+  --hpath "/<category>/<slug>" \
+  --json | jq -r '.id')
+siyuan-sisyphus document set-attr \
+  --id "$DOC_ID" \
+  --attrs-json '{"custom-title":"…","custom-category":"…","custom-tags":"a,b,c","custom-summary":"…","custom-base-confidence":"0.42","custom-lifecycle":"draft","custom-tier":"supporting","custom-updated":"…"}'
+```
+
+Multi-line markdown bodies MUST go through `fs write --overwrite` — `block update` truncates multi-paragraph content. For incremental appends to an existing page (e.g. journal entries), use `block append --parent-id <docId> --data-type markdown --data "<line>"`.
+
+After all pages have been written and their attrs set, perform the manifest/log/hot/index updates as a single batch (see the manifest update section below or in the corresponding step):
+
+```
+# Manifest read-mutate-write held until everything else has succeeded
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# … strip ```json … ``` fence, parse, mutate, re-serialize, re-wrap …
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --markdown "<rebuilt manifest>" \
+  --overwrite
+
+# log: append one line via cached log doc id
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] <one-line summary>"
+
+# index / hot: rebuild from a fresh registry query, then fs write --overwrite
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot"   --overwrite --markdown "<rebuilt-hot>"
+```
+
+Hold the manifest write until pages, index, log, and hot all wrote successfully — a mid-write crash will not then leave the manifest claiming pages that don't exist.
 
 ## Quality Checklist
 
@@ -158,8 +211,8 @@ Skipped (consider next time):
 - [ ] Every synthesis page links back to its source concepts
 - [ ] Source concept pages link forward to the synthesis page
 - [ ] No synthesis page just restates what's already on the source pages — it must add a cross-cutting insight
-- [ ] `index.md` and `log.md` updated
-- [ ] `hot.md` updated
+- [ ] `/<SIYUAN_NOTEBOOK_NAME>/index` and `/<SIYUAN_NOTEBOOK_NAME>/log` updated
+- [ ] `/<SIYUAN_NOTEBOOK_NAME>/hot` updated
 
 ## Tips
 
@@ -167,38 +220,3 @@ Skipped (consider next time):
 - **Don't synthesize for synthesis's sake.** If two concepts just happen to appear together a lot without a real conceptual link, skip them.
 - **Three-way syntheses are powerful but rare.** Only create them when three concepts form a genuine triangle of mutual influence — not just because all three appear in the same project page.
 - **Check `_insights.md` first.** The wiki-status skill may have already flagged synthesis candidates there — start with those before running the co-occurrence scan from scratch.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`

@@ -1,7 +1,7 @@
 ---
 name: wiki-context-pack
 description: >
-  Produce a token-bounded context pack from the Obsidian wiki — a compact, structured slice of the most
+  Produce a token-bounded context pack from the SiYuan-backed wiki — a compact, structured slice of the most
   relevant pages for a topic or recent activity, designed for downstream consumption by another agent or skill.
   Use when the user says "/wiki-context-pack", "make a context pack", "give me a context slice for X",
   "pack the wiki for my agent", or "bounded context for Y". Different from wiki-query (which answers a
@@ -14,16 +14,16 @@ You are producing a focused, token-bounded context pack from the wiki. Unlike `w
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and any QMD variables.
-2. Read `$SIYUAN_NOTEBOOK_NAME/hot.md` if it exists — gives instant context on recent activity.
-3. Read `$SIYUAN_NOTEBOOK_NAME/index.md` — the full page inventory.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`) and `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths). Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure. **This is a read-class skill** — any of `r` / `rw` / `rwd` is acceptable.
+2. `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"` — gives instant context on recent activity.
+3. `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/index"` — the full page inventory.
 
 ## Invocation Forms
 
 ```
 /wiki-context-pack "transformer attention mechanism" --budget 16000
 /wiki-context-pack "my-project architecture decisions" --budget 8000
-/wiki-context-pack --recent --budget 4000   # recent activity pack from hot.md
+/wiki-context-pack --recent --budget 4000   # recent activity pack from the /hot document
 /wiki-context-pack "authentication patterns"          # default budget: 8000 tokens
 ```
 
@@ -38,15 +38,15 @@ Parse the user's invocation to extract:
 
 Without opening page bodies:
 
-1. Scan `index.md` and frontmatter for topic match. Score each page:
+1. Scan `/<SIYUAN_NOTEBOOK_NAME>/index` and frontmatter for topic match. Score each page:
    - **+5** exact title or alias match
    - **+3** tag match
    - **+2** `summary:` field contains the query term
-   - **+1** `index.md` entry description contains the query term
+   - **+1** `/<SIYUAN_NOTEBOOK_NAME>/index` entry description contains the query term
 
 2. For `--recent` mode: sort pages by `updated:` frontmatter descending. Take top 20 as candidates.
 
-3. For topic mode: collect the top 20 candidates by score. If QMD is configured (`QMD_WIKI_COLLECTION` set), run a semantic pass and merge with the frontmatter score (QMD rank adds **+4** to the page's score).
+3. For topic mode: collect the top 20 candidates by score. Run `siyuan-sisyphus search fulltext --query "<topic>"` for a BM25-style semantic pass and merge with the registry score (a fulltext hit adds **+4** to the page's score). The fulltext index is server-maintained — no separate embedding step needed.
 
 ### Step 2: Tier-Aware Selection
 
@@ -119,9 +119,13 @@ No relevant pages found. Consider running /wiki-ingest to add sources about this
 
 ### Step 6: Log
 
-Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
+Append one timestamped line to the cached `/log` doc id (`document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"` once, cache the id):
+
 ```
-- [TIMESTAMP] CONTEXT_PACK topic="<topic>" budget=<N> actual_tokens=<M> pages_included=<K> pages_dropped=<D>
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] CONTEXT_PACK topic=\"<topic>\" budget=<N> actual_tokens=<M> pages_included=<K> pages_dropped=<D>"
 ```
 
 ## Use Cases
@@ -134,5 +138,5 @@ Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
 ## Notes
 
 - The `4 chars/token` heuristic matches `wiki-status`'s token footprint estimate — consistent across skills
-- The pack is a snapshot; it is not written to the vault. Re-run to refresh.
+- The pack is a snapshot; it is not written to the notebook. Re-run to refresh.
 - For very large budgets (> 50K tokens), warn the user: "This pack is large. Consider narrowing your topic or using wiki-query for a targeted answer instead."
