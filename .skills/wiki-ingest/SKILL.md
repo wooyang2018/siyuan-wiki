@@ -222,7 +222,7 @@ Mirror the frontmatter into custom attributes:
 ```
 siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<category>/<slug>"
 # capture the returned doc id, then:
-siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{
+siyuan-sisyphus block set-attrs --id <doc-id> --attrs '{
   "custom-title": "<title>",
   "custom-category": "<category>",
   "custom-tags": "<comma-separated>",
@@ -258,7 +258,7 @@ Add at least 2–3 `[[wikilinks]]` to existing pages in the body. SiYuan parses 
    - `lifecycle`: leave unchanged on update; only the human editor promotes lifecycle state.
 3. Resolve any contradictions between old and new information (note them with `^[ambiguous]` if unresolvable).
 4. `fs write --path … --markdown "<merged body>" --overwrite`.
-5. `document set-attr` to mirror the updated fields. You don't need to rewrite every attribute — only the ones that changed.
+5. `block set-attrs` to mirror the updated fields. You don't need to rewrite every attribute — only the ones that changed.
 
 #### Populate `relationships:` when context is clear
 
@@ -387,7 +387,7 @@ After ingesting, verify:
 
 - [ ] Every new page has YAML frontmatter with title, category, tags, sources, summary, base_confidence, lifecycle, lifecycle_changed, tier, created, updated.
 - [ ] Every new page has at least 2 `[[wikilinks]]` to existing pages.
-- [ ] Every new page has matching `custom-*` attributes (`document set-attr` ran successfully).
+- [ ] Every new page has matching `custom-*` attributes (`block set-attrs` ran successfully).
 - [ ] No orphaned pages — verify with `search get_backlinks --id <id>` for each new doc.
 - [ ] `/<notebook>/index` reflects all changes.
 - [ ] `/<notebook>/log` has one block-append entry per source.

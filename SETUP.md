@@ -188,7 +188,7 @@ No long-running scripts, no API keys baked in. The skills are markdown files tha
 2. Agent runs preflight: `siyuan-sisyphus --version` + `notebook list`.
 3. Agent reads `/<notebook>/_meta/manifest` (the JSON-in-fence document) to know what's already been done.
 4. Agent reads the relevant skill for instructions.
-5. Agent uses `siyuan-sisyphus` primitives (`fs read`, `fs write --overwrite`, `block append`, `document set-attr`, `document lookup`, `search fulltext`, `search query_sql`, `search get_backlinks`) to do the work.
+5. Agent uses `siyuan-sisyphus` primitives (`fs read`, `fs write --overwrite`, `block append`, `block set-attrs`, `document lookup`, `search fulltext`, `search query_sql`, `search get_backlinks`) to do the work.
 6. Agent rewrites `/_meta/manifest` to track what it did, appends a line to `/log`, rewrites `/index` and `/hot`.
 7. Output: SiYuan documents with markdown body + custom attributes mirroring frontmatter, connected by `[[wikilinks]]`.
 
@@ -198,7 +198,7 @@ No long-running scripts, no API keys baked in. The skills are markdown files tha
 
 - **No `.obsidian/` config.** SiYuan does not have a vault config dir; nothing equivalent is created.
 - **No QMD semantic search.** SiYuan exposes `search fulltext` (BM25-style) and `search query_sql` over the block index natively; both replace QMD with no extra setup.
-- **`graph-colorize` re-modeled.** The original wrote `<vault>/.obsidian/graph.json` colorGroups; SiYuan has no centralized color-rules file. The fork's version writes `custom-color` (and optionally `custom-icon`) attributes onto each document via `document set-attr`; SiYuan's graph view, file tree, and backlink panel pick those up automatically.
+- **`graph-colorize` re-modeled.** The original wrote `<vault>/.obsidian/graph.json` colorGroups; SiYuan has no centralized color-rules file. The fork's version writes `custom-color` (and optionally `custom-icon`) attributes onto each document via `block set-attrs`; SiYuan's graph view, file tree, and backlink panel pick those up automatically.
 - **`wiki-dashboard` re-modeled.** The original wrote Obsidian Bases (`.base` YAML) and Dataview query blocks; the fork's version writes a markdown dashboard document under `/_meta/<dashboard-slug>` whose body is a snapshot of `query_sql` output, with the rebuild SQL stored in `custom-rebuild-query` so re-runs can refresh in place. For interactive views, instructions for converting to a SiYuan Database Block (3.0+) are included.
 - **Two skills retired.** `obsidian-wiki-ingest` (old fork-named alias for what `wiki-ingest` already does) and `wiki-export` (relied on `.obsidian/` and the Obsidian plugin export pipeline; SiYuan users export via the SiYuan UI's per-document or notebook-level export). Users running these skill names will see "skill not found" — pivot to `wiki-ingest` or the SiYuan UI.
 - **Frontmatter is double-written.** Body still has YAML frontmatter (for migrations / human reads). The same fields also live in `custom-*` document attributes for SQL/index queries.

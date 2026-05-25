@@ -226,9 +226,9 @@ siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy" --overw
 For `index`, `log`, `hot`, `manifest`, run:
 
 ```
-siyuan-sisyphus document set-attr \
+siyuan-sisyphus block set-attrs \
   --id <doc-id> \
-  --attrs-json '{"custom-title":"<title>","custom-system":"true","custom-updated":"<TIMESTAMP>"}'
+  --attrs '{"custom-title":"<title>","custom-system":"true","custom-updated":"<TIMESTAMP>"}'
 ```
 
 `custom-system=true` lets `wiki-status` and `wiki-lint` exclude these from page counts and freshness checks.

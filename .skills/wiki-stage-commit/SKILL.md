@@ -143,7 +143,7 @@ After the move:
 
    ```
    siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<category>/<slug>"
-   siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{"custom-staged-at":"","custom-updated":"<TIMESTAMP>"}'
+   siyuan-sisyphus block set-attrs --id <doc-id> --attrs '{"custom-staged-at":"","custom-updated":"<TIMESTAMP>"}'
    ```
 
 2. Refresh the live `/<SIYUAN_NOTEBOOK_NAME>/index` to include the promoted page.
@@ -167,7 +167,7 @@ Patches modify an existing live document; you cannot just `fs mv` them. The flow
 5. Look up the doc id and update `custom-updated` plus any frontmatter fields that changed (sources, summary, tags):
 
    ```
-   siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{"custom-updated":"<TIMESTAMP>","custom-summary":"<merged-summary>"}'
+   siyuan-sisyphus block set-attrs --id <doc-id> --attrs '{"custom-updated":"<TIMESTAMP>","custom-summary":"<merged-summary>"}'
    ```
 
 6. Delete the patch document with explicit confirmation:

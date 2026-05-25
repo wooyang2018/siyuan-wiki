@@ -28,7 +28,7 @@ Think of raw sources as the "source code" — authoritative but hard to query di
 A collection of interconnected SiYuan documents organized by category. This is the compiled knowledge — synthesized, cross-referenced, and navigable inside SiYuan. Each document has:
 
 - **YAML frontmatter at the top of the body** (title, category, tags, sources, timestamps) — kept human-readable and migration-friendly.
-- **The same fields mirrored into custom attributes** via `document set-attr` (`custom-title`, `custom-category`, `custom-tags`, `custom-sources`, `custom-summary`, `custom-base-confidence`, `custom-lifecycle`, `custom-tier`, `custom-updated`) — used by `search query_sql` for tiered retrieval without page reads.
+- **The same fields mirrored into custom attributes** via `block set-attrs` (`custom-title`, `custom-category`, `custom-tags`, `custom-sources`, `custom-summary`, `custom-base-confidence`, `custom-lifecycle`, `custom-tier`, `custom-updated`) — used by `search query_sql` for tiered retrieval without page reads.
 - **`[[wikilinks]]`** in the body connecting related documents (SiYuan parses these natively and maintains the backlink index server-side).
 - **Clear provenance** — every claim traces back to a source.
 
@@ -116,7 +116,7 @@ One-paragraph summary of what this project is.
 - [[entities/some-service]] — deployment platform
 ```
 
-After writing, mirror the same fields into custom attributes via `document set-attr --attrs-json '{"custom-title":"My Project","custom-category":"project","custom-tags":"ai,web,backend",...}'`.
+After writing, mirror the same fields into custom attributes via `block set-attrs --attrs '{"custom-title":"My Project","custom-category":"project","custom-tags":"ai,web,backend",...}'`.
 
 ## 3. Special Documents
 
@@ -206,7 +206,7 @@ Every read/write goes through one of these primitives. **No direct filesystem ac
 | `append_block(path, md)` | Append one or more markdown blocks to an existing document | First `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `block append --parent-id <docId> --data-type markdown --data "<md>"` |
 | `list_pages(category?)` → rows | Enumerate documents (id, hpath, name, ial) without reading bodies | `search query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath LIKE '/<category>/%' LIMIT 500"`. **Every `query_sql` MUST include `box='$SIYUAN_NOTEBOOK_ID'`** — without it, SiYuan's permission filter strips the entire result set if any other open notebook lacks read permission. |
 | `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` |
-| `set_page_attrs(path, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `document set-attr --id <id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
+| `set_page_attrs(path, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `block set-attrs --id <id> --attrs '{"custom-title":"...","custom-tags":"a,b",...}'` |
 | `search_fulltext(query)` → hits | BM25-style full-text search across readable notebooks | `search fulltext --query "<text>"`. To restrict to the wiki notebook only, pass `--box "$SIYUAN_NOTEBOOK_ID"` if the CLI version supports it; otherwise post-filter results by `box` field. |
 | `query_sql(sql)` → rows | Arbitrary SELECT over the SiYuan block index. Always include `box='$SIYUAN_NOTEBOOK_ID'` and `LIMIT`. | `search query_sql --stmt "<sql>"` |
 | `get_backlinks(path)` → docs/blocks | Server-maintained backlink index — both wikilink references and plain-text mentions | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` then `search get_backlinks --id <docId> --mode both` |
@@ -244,7 +244,7 @@ Any time the new content spans more than one block (multiple paragraphs, frontma
 
 ### Rule 3 — Frontmatter is double-written
 
-Keep YAML frontmatter at the top of every wiki document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document set-attr` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) hit the index without reading any page body.
+Keep YAML frontmatter at the top of every wiki document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `block set-attrs` so SQL queries (`search query_sql`) and tiered retrieval (`wiki-query`) hit the index without reading any page body.
 
 ```yaml
 ---
@@ -263,8 +263,8 @@ updated: 2024-03-15T10:30:00Z
 → also call (after `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/concepts/transformer-architecture"` to get the doc id):
 
 ```
-document set-attr --id <doc-id> \
-  --attrs-json '{
+block set-attrs --id <doc-id> \
+  --attrs '{
     "custom-title": "Transformer Architecture",
     "custom-category": "concepts",
     "custom-tags": "ml,architecture",
@@ -536,6 +536,22 @@ Reading the notebook is the dominant cost of every read-side skill. Use the chea
 
 Skills that consume this table: `wiki-query`, `cross-linker`, `wiki-lint`, `wiki-status` (insights mode). Any new skill that reads the wiki should cite this section rather than reinvent the pattern.
 
+### Calibration Notes — `siyuan-sisyphus 0.1.13` Reality
+
+The retrieval-ladder above describes the *intended* cost model. Five behaviours discovered through end-to-end testing on `siyuan-sisyphus 0.1.13` deviate from naive expectation, and every skill in this framework must work around them:
+
+1. **`document set-attr` does NOT write `custom-*` attributes.** Despite the name and the example shown by `siyuan-sisyphus help document set-attr` (`--attrs-json '{"custom-mcp":"demo"}'`), the actual implementation rejects every attribute except `icon` and `cover` with `validation_error: Provide at least one of attrs.icon or attrs.cover`. To write `custom-*` document-level attributes (the entire frontmatter mirroring story), use **`block set-attrs --id <doc-id> --attrs '{...}'`** instead. `block set-attrs` accepts arbitrary `custom-*` keys without complaint and they appear correctly in `block get-attrs` and `block info` output.
+
+2. **`document lookup --json` returns `idPath.path`, not `id`.** The lookup response shape is `{"humanPath": {...}, "idPath": {"notebook": "<box-id>", "path": "/[parent-path/]<doc-id>.sy"}}`. The doc id is the basename of `idPath.path` with the `.sy` suffix stripped. Correct extraction: `jq -r '.idPath.path' | awk -F/ '{print $NF}' | sed -E 's|\.sy$||'`. There is no top-level `.id` field.
+
+3. **`SELECT COUNT(*) FROM blocks WHERE box='<id>'` triggers `permission_filtered`.** Aggregate queries return a single row that the permission filter cannot bind back to a specific notebook, so it conservatively strips the result. **Workaround:** `SELECT id FROM blocks WHERE ... LIMIT N` and count `data.length` on the client side. For large registries, paginate with `LIMIT 1000 OFFSET <k>` until the page returns fewer than 1000 rows.
+
+4. **`SELECT ... ial ... WHERE ... ial LIKE '%custom-X=...%'` returns empty even when `block get-attrs` confirms the attribute is present.** The `ial` SQL column does not include `custom-*` block-level attributes; those live in the separate `attributes` table that the SQL surface does not expose. **Workaround:** issue a structural query first (`SELECT id, hpath FROM blocks WHERE type='d' AND box='<id>' AND hpath LIKE '/<cat>/%'`), then call `block get-attrs --id <doc-id>` per row to read `custom-*`. For large registries this is `O(N)` extra calls — but per-row cost is small and the alternative (reading every page body) is much worse.
+
+5. **`fs read` on a freshly written page shows two YAML frontmatter blocks.** SiYuan auto-prepends a default `--- title: ... date: ... lastmod: ... ---` frontmatter block above whatever markdown body you write. If your body itself starts with `---`, the result is two stacked frontmatter blocks (SiYuan-generated then user-written). This is harmless — the second block is parsed as content text by SiYuan but is preserved verbatim through `fs read` / `fs write`. If your skill needs to update only the user-written frontmatter, search for the *second* `---` block, not the first.
+
+These four CLI behaviours plus the SiYuan auto-frontmatter combine into one hard rule for write-class skills: **the canonical "two-call write pattern" is `fs write --overwrite` followed by `block set-attrs` (not `document set-attr`)**, and the canonical "tiered retrieval" pass is `query_sql` for hpath-shaped filters plus `block get-attrs` for per-doc attribute reads (not a single `query_sql ... WHERE ial LIKE ...`).
+
 ## 14. Core Principles
 
 1. **Compile, don't retrieve.** The wiki is pre-compiled knowledge. When you ingest a source, update every relevant page — don't just create a summary of the source.
@@ -598,7 +614,7 @@ After loading the config, both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` m
 
 ### Preflight (mandatory for write-class skills)
 
-After resolving config, every write-class skill (anything that calls `fs write`, `block append`, `document set-attr`, `fs mv`, `fs rm`) MUST run preflight unless `SIYUAN_PRECHECK=false`:
+After resolving config, every write-class skill (anything that calls `fs write`, `block append`, `block set-attrs`, `fs mv`, `fs rm`) MUST run preflight unless `SIYUAN_PRECHECK=false`:
 
 ```
 siyuan-sisyphus --version

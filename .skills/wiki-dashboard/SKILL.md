@@ -227,10 +227,10 @@ siyuan-sisyphus fs write \
 DOC_ID=$(siyuan-sisyphus document lookup \
   --notebook "<SIYUAN_NOTEBOOK_ID>" \
   --hpath "/_meta/<dashboard-slug>" \
-  --json | jq -r '.id')
-siyuan-sisyphus document set-attr \
+  --json | jq -r '.idPath.path' | awk -F/ '{print $NF}' | sed -E 's|\.sy$||')
+siyuan-sisyphus block set-attrs \
   --id "$DOC_ID" \
-  --attrs-json '{"custom-title":"<Dashboard Title>","custom-category":"_meta","custom-tags":"dashboard,<recipe>","custom-rebuild-recipe":"<recipe>","custom-rebuild-at":"<ISO-8601>","custom-row-count":"<N>","custom-lifecycle":"supporting"}'
+  --attrs '{"custom-title":"<Dashboard Title>","custom-category":"_meta","custom-tags":"dashboard,<recipe>","custom-rebuild-recipe":"<recipe>","custom-rebuild-at":"<ISO-8601>","custom-row-count":"<N>","custom-lifecycle":"supporting"}'
 ```
 
 The `_meta/` parent doc is created automatically by `fs write` if it doesn't already exist.

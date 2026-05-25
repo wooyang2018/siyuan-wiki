@@ -131,36 +131,25 @@ For Claude history specifically, also compute new projects, new conversations wi
 
 ## Step 3: Report the Status
 
-**Visibility tally (before rendering the report).** Use `query_sql` to count documents by visibility tag — far cheaper than reading every page body:
+**Visibility tally + per-category counts.** Per the §13 calibration notes in `llm-wiki/SKILL.md`, `siyuan-sisyphus 0.1.13` rejects aggregate (`COUNT/SUM/GROUP BY`) queries with `permission_filtered`, and its SQL `ial` column does not expose `custom-*` block-level attributes. The status report therefore must pull the registry of all live document ids in one query, then read attributes via `block get-attrs` per row, then aggregate on the client side.
 
 ```
+# Step A: registry (no aggregates, no ial in SELECT or WHERE)
 siyuan-sisyphus search query_sql --stmt "
-  SELECT
-    SUM(CASE WHEN ial LIKE '%custom-visibility=internal%' THEN 1 ELSE 0 END) AS internal,
-    SUM(CASE WHEN ial LIKE '%custom-visibility=pii%'      THEN 1 ELSE 0 END) AS pii,
-    COUNT(*) AS total
-  FROM blocks
+  SELECT id, hpath, updated FROM blocks
   WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
-  LIMIT 1
-"
+  LIMIT 1000
+" --json
+
+# Step B: per-doc attrs (only when --insights / --visibility is requested)
+for each id: siyuan-sisyphus block get-attrs --id <id>
+# parse 'Custom Visibility:' lines, tally internal / pii / public on the client.
+
+# Step C (client side): bucket rows by hpath.split('/')[1] for per-category counts;
+# max(row.updated) per bucket for last-updated timestamp; total from len(rows).
 ```
 
-`public = total − internal − pii`. If `internal == 0 AND pii == 0`, omit the visibility line entirely.
-
-**Total page count, per-category page count, last-updated timestamp**, all also come from `query_sql`:
-
-```
-siyuan-sisyphus search query_sql --stmt "
-  SELECT
-    SUBSTR(hpath, 2, INSTR(SUBSTR(hpath, 2)||'/', '/')-1) AS category,
-    COUNT(*) AS pages,
-    MAX(updated) AS last_updated
-  FROM blocks
-  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
-  GROUP BY category
-  LIMIT 50
-"
-```
+For notebooks with > ~200 documents, only run Step B when the user explicitly asks for visibility insights. Otherwise emit registry-derived totals only and omit the visibility line.
 
 **Staged writes pending** (only when `WIKI_STAGED_WRITES=true`):
 
@@ -242,19 +231,13 @@ After building the status summary:
 
    ```
    siyuan-sisyphus search query_sql --stmt "
-     SELECT
-       CASE
-         WHEN ial LIKE '%custom-tier=core%' THEN 'core'
-         WHEN ial LIKE '%custom-tier=peripheral%' THEN 'peripheral'
-         ELSE 'supporting'
-       END AS tier,
-       COUNT(*) AS pages,
-       SUM(length) AS chars
-     FROM blocks
+     SELECT id, hpath, length FROM blocks
      WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
-     GROUP BY tier
-     LIMIT 10
+     LIMIT 1000
    "
+   ```
+
+   The aggregate-by-tier shape (`SELECT CASE ... GROUP BY tier`) does NOT work on `siyuan-sisyphus 0.1.13` because (a) the `ial` SQL column does not expose `custom-tier`, and (b) `GROUP BY` triggers `permission_filtered`. Pull the registry above, then for each row call `block get-attrs --id <id>`, parse `Custom Tier: core | supporting | peripheral` (default `supporting` if unset), and aggregate `pages` count and `length` sum on the client side per tier. For notebooks > ~200 docs the per-row attr calls dominate runtime; cache the tier-by-id map in `manifest._meta.tier_cache_<date>` if running insights mode repeatedly within the same day.
    ```
 
 2. **Estimate tokens** — `tokens ≈ chars / 4` per the standard 4 chars/token heuristic. No body reads needed.

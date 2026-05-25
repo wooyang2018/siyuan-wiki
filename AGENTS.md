@@ -13,7 +13,7 @@ Concept mapping vs. the original Obsidian framework:
 | `$VAULT` filesystem path | notebook by id (immutable) + name (display) | `notebook list --json` to discover both |
 | Folder under vault (`concepts/`) | document subtree (`/concepts/<page>`) | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/concepts/<slug>" --markdown ...` (parent doc `/concepts` must exist first; `fs write` does NOT auto-create missing parents) |
 | Markdown page on disk | SiYuan document (one root block) | `fs write --overwrite` (whole file) / `block append` (incremental) |
-| YAML frontmatter | document custom attributes (`custom-*`) | first `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get doc id, then `document set-attr --id <doc-id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
+| YAML frontmatter | document custom attributes (`custom-*`) | first `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get doc id, then `block set-attrs --id <doc-id> --attrs '{"custom-title":"...","custom-tags":"a,b",...}'` |
 | `[[wikilink]]` text | block reference OR plain `[[wikilink]]` text | SiYuan parses `[[wikilink]]` markdown natively when the link target document exists |
 | Backlinks (Grep `\[\[X\]\]`) | server-maintained backlink index | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` then `search get_backlinks --id <docId> --mode both` |
 | `index.md` | fixed-path document `/<notebook>/index` | `fs write --overwrite` |
@@ -27,7 +27,7 @@ Concept mapping vs. the original Obsidian framework:
 
 1. **Whole-page rewrites use `fs write --overwrite`.** Any time the new content spans more than one block (i.e. has multiple paragraphs, a frontmatter-equivalent attr block plus body, or any list/table/code block alongside prose), use `fs write --overwrite`. Never use `block update` for multi-line content — it silently truncates at the first newline.
 2. **Incremental log appends use `block append --data-type markdown`.** Cache the parent doc id in `_meta.cached_doc_ids` after the first `document lookup` so subsequent appends skip the lookup.
-3. **Frontmatter is double-written.** Keep YAML frontmatter at the top of the document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document lookup --notebook "$SIYUAN_NOTEBOOK_ID"` (to get the doc id) + `document set-attr --id <id> --attrs-json '{...}'` so SQL queries (`search query_sql ... WHERE box='$SIYUAN_NOTEBOOK_ID'`) and tiered retrieval (`wiki-query`) can hit the index without page reads.
+3. **Frontmatter is double-written.** Keep YAML frontmatter at the top of the document body (so future migrations / exports / human readers stay sane). Then mirror the same fields into custom attributes via `document lookup --notebook "$SIYUAN_NOTEBOOK_ID"` (to get the doc id) + `block set-attrs --id <id> --attrs '{...}'` so SQL queries (`search query_sql ... WHERE box='$SIYUAN_NOTEBOOK_ID'`) and tiered retrieval (`wiki-query`) can hit the index without page reads.
 
 ## Danger Drill — restate before destructive ops
 
@@ -137,7 +137,7 @@ The main use case: you're working in some other project and want to sync knowled
 1. Resolve config to get `SIYUAN_NOTEBOOK_ID` + `SIYUAN_NOTEBOOK_NAME` and run preflight.
 2. Scan the current project: README, source structure, git log, package metadata.
 3. Distill what's worth remembering (architecture decisions, patterns, trade-offs — not code listings).
-4. Call `fs write --path "/$SIYUAN_NOTEBOOK_NAME/projects/<project-name>" --markdown ... --overwrite`, then `document lookup --notebook "$SIYUAN_NOTEBOOK_ID"` + `document set-attr --id <id> --attrs-json '{...}'` to mirror frontmatter into custom attributes.
+4. Call `fs write --path "/$SIYUAN_NOTEBOOK_NAME/projects/<project-name>" --markdown ... --overwrite`, then `document lookup --notebook "$SIYUAN_NOTEBOOK_ID"` + `block set-attrs --id <id> --attrs '{...}'` to mirror frontmatter into custom attributes.
 5. `block append` to the cached `/log` doc id, `fs write --overwrite` to `/$SIYUAN_NOTEBOOK_NAME/index` and `/$SIYUAN_NOTEBOOK_NAME/_meta/manifest`.
 
 On repeat runs, it reads `last_commit_synced` from manifest custom attribute and only processes the delta via `git log <last_commit>..HEAD`.

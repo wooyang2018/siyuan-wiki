@@ -276,7 +276,7 @@ Other skills should handle redirect stubs as follows:
 
 ## Writing Pages with `siyuan-sisyphus`
 
-Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `document set-attr` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
+Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `block set-attrs` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
 
 ```
 # 1. Whole-page write (parent doc must exist; fs write does NOT auto-create missing parents)
@@ -289,10 +289,10 @@ siyuan-sisyphus fs write \
 DOC_ID=$(siyuan-sisyphus document lookup \
   --notebook "<SIYUAN_NOTEBOOK_ID>" \
   --hpath "/<category>/<slug>" \
-  --json | jq -r '.id')
-siyuan-sisyphus document set-attr \
+  --json | jq -r '.idPath.path' | awk -F/ '{print $NF}' | sed -E 's|\.sy$||')
+siyuan-sisyphus block set-attrs \
   --id "$DOC_ID" \
-  --attrs-json '{"custom-title":"…","custom-category":"…","custom-tags":"a,b,c","custom-summary":"…","custom-base-confidence":"0.42","custom-lifecycle":"draft","custom-tier":"supporting","custom-updated":"…"}'
+  --attrs '{"custom-title":"…","custom-category":"…","custom-tags":"a,b,c","custom-summary":"…","custom-base-confidence":"0.42","custom-lifecycle":"draft","custom-tier":"supporting","custom-updated":"…"}'
 ```
 
 Multi-line markdown bodies MUST go through `fs write --overwrite` — `block update` truncates multi-paragraph content. For incremental appends to an existing page (e.g. journal entries), use `block append --parent-id <docId> --data-type markdown --data "<line>"`.

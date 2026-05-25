@@ -6,7 +6,7 @@ description: >
   the user says "color my graph", "colorize the wiki", "color the graph by tag", "color by
   category", "highlight visibility in graph", "make the graph colorful", "distinguish tags
   in graph", or wants visual cues attached to wiki documents. Writes `custom-color` and
-  optionally `custom-icon` document attributes through `siyuan-sisyphus document set-attr`;
+  optionally `custom-icon` document attributes through `siyuan-sisyphus block set-attrs`;
   SiYuan's graph view, file tree, and link panels read those attributes to tint nodes.
 ---
 
@@ -14,13 +14,13 @@ description: >
 
 You are batch-writing `custom-color` (and optionally `custom-icon`) attributes onto wiki documents so SiYuan's UI surfaces — graph view, file tree, backlink panel, breadcrumb — visually distinguish them.
 
-**SiYuan vs. Obsidian model:** Obsidian centralizes color rules in `<vault>/.obsidian/graph.json` (a single `colorGroups` array of `{query, color}` matched at render time). SiYuan does it the other way around: each document carries its own `custom-color` (and `custom-icon`) attribute and the graph engine reads those at render time. There is no central color-rules file to edit; instead, this skill computes a color per document and writes it via `document set-attr`. The trade-off is extra writes (one per document) but full flexibility — SiYuan's graph rules can mix multiple sources cleanly. This skill is, by definition, write-class.
+**SiYuan vs. Obsidian model:** Obsidian centralizes color rules in `<vault>/.obsidian/graph.json` (a single `colorGroups` array of `{query, color}` matched at render time). SiYuan does it the other way around: each document carries its own `custom-color` (and `custom-icon`) attribute and the graph engine reads those at render time. There is no central color-rules file to edit; instead, this skill computes a color per document and writes it via `block set-attrs`. The trade-off is extra writes (one per document) but full flexibility — SiYuan's graph rules can mix multiple sources cleanly. This skill is, by definition, write-class.
 
 ## Before You Start
 
 1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`) and `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths).
 2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`.
-3. **Restate impact before running.** A typical run touches every document under the wiki notebook. On a 500-doc notebook that's 500 `document set-attr` calls. Tell the user the rough count (estimate from `query_sql ... LIMIT 1` count if they ask) and confirm before proceeding.
+3. **Restate impact before running.** A typical run touches every document under the wiki notebook. On a 500-doc notebook that's 500 `block set-attrs` calls. Tell the user the rough count (estimate from `query_sql ... LIMIT 1` count if they ask) and confirm before proceeding.
 
 ## Step 1: Pick a Mode
 
@@ -139,14 +139,14 @@ If the user gave explicit mappings (`tag:#foo = red`, or a JSON blob), honor the
 
 Build a list of every doc whose `ial` already contains `custom-color` and write the empty string `""` to remove it. Confirm impact count before executing.
 
-## Step 4: Apply Colors via `document set-attr`
+## Step 4: Apply Colors via `block set-attrs`
 
 For each `(doc_id, hex_color)` pair (and `icon` if applicable):
 
 ```
-siyuan-sisyphus document set-attr \
+siyuan-sisyphus block set-attrs \
   --id "<doc_id>" \
-  --attrs-json '{"custom-color":"<hex>","custom-icon":"<icon-or-empty>"}'
+  --attrs '{"custom-color":"<hex>","custom-icon":"<icon-or-empty>"}'
 ```
 
 **Idempotency**: skip writes where `custom-color` already equals the target hex (and icon matches if you're writing one). Use the `color_existing` you parsed from the registry.

@@ -87,13 +87,13 @@ Every page should have these custom attributes in `ial`: `custom-title`, `custom
 
 **How to check:**
 
-Iterate the registry rows. For each, check that all six `custom-*` keys are present in the parsed `ial`. **Don't read the body** — the `ial` column is the index, and any well-formed page set its custom attributes via `document set-attr` after writing the body.
+Iterate the registry rows. For each, check that all six `custom-*` keys are present in the parsed `ial`. **Don't read the body** — the `ial` column is the index, and any well-formed page set its custom attributes via `block set-attrs` after writing the body.
 
-If a page has YAML frontmatter in its body but no matching `custom-*` attributes (i.e. the writer forgot the second call), flag it as "frontmatter-not-mirrored". This is a common ingest bug and can be fixed by re-running `document set-attr`.
+If a page has YAML frontmatter in its body but no matching `custom-*` attributes (i.e. the writer forgot the second call), flag it as "frontmatter-not-mirrored". This is a common ingest bug and can be fixed by re-running `block set-attrs`.
 
 **How to fix:**
 
-- Add missing fields with reasonable defaults via `document set-attr --id <doc-id> --attrs-json '{...}'`.
+- Add missing fields with reasonable defaults via `block set-attrs --id <doc-id> --attrs '{...}'`.
 - For "frontmatter-not-mirrored", parse the body's YAML and mirror it.
 
 ### 3a. Missing Summary (soft warning)
@@ -106,7 +106,7 @@ Registry pass: flag any page without `custom-summary`, **but as a soft warning, 
 
 **How to fix:**
 
-- Re-ingest the page, or manually write a short summary (1–2 sentences of the page's content) and mirror via `document set-attr`.
+- Re-ingest the page, or manually write a short summary (1–2 sentences of the page's content) and mirror via `block set-attrs`.
 
 ### 4. Stale Content
 
@@ -172,7 +172,7 @@ For each page with `custom-provenance` (a compact JSON blob mirroring the YAML `
 **How to fix:**
 
 - Ambiguous-heavy: re-ingest from sources, resolve uncertain claims, or split speculative content into a `/synthesis/` page.
-- Unsourced synthesis: add `sources:` in the body's YAML frontmatter, mirror via `document set-attr`, or relabel as synthesis.
+- Unsourced synthesis: add `sources:` in the body's YAML frontmatter, mirror via `block set-attrs`, or relabel as synthesis.
 - Hub pages with INFERRED > 20%: prioritize for re-ingestion — errors here have the widest blast radius.
 - Drift: rewrite the `custom-provenance` attribute to match the recomputed values (consolidate mode only).
 
@@ -206,7 +206,7 @@ Checks that `visibility/` tags are applied correctly and aren't silently missing
 
 **How to fix:**
 
-- For untagged PII patterns: add `visibility/pii` (or `visibility/internal` if it's team-context rather than personal data) and mirror via `document set-attr`.
+- For untagged PII patterns: add `visibility/pii` (or `visibility/internal` if it's team-context rather than personal data) and mirror via `block set-attrs`.
 - For missing `sources:`: add provenance or escalate to the user — don't auto-fill.
 - For taxonomy contamination: remove the `visibility/` entries from `/_meta/taxonomy` (consolidate mode only).
 
@@ -221,7 +221,7 @@ Filter the registry to pages whose hpath starts with `/misc/` or whose `custom-p
 **How to fix:**
 
 - If affinity scores look stale (e.g. empty on a page with many `get_backlinks`), run `cross-linker` first.
-- To promote: `fs mv --src "/<SIYUAN_NOTEBOOK_NAME>/misc/<slug>" --dst "/<SIYUAN_NOTEBOOK_NAME>/projects/<project>/references/<slug>"`. Then `document set-attr` to clear `custom-promotion-status` and update `custom-category`. Backlinks resolve automatically — SiYuan rewrites `[[]]` references against doc id, not path.
+- To promote: `fs mv --src "/<SIYUAN_NOTEBOOK_NAME>/misc/<slug>" --dst "/<SIYUAN_NOTEBOOK_NAME>/projects/<project>/references/<slug>"`. Then `block set-attrs` to clear `custom-promotion-status` and update `custom-category`. Backlinks resolve automatically — SiYuan rewrites `[[]]` references against doc id, not path.
 
 ### 11. Synthesis Gaps
 
@@ -291,7 +291,7 @@ Staleness is never stored — it is computed at read time: `is_stale = (today �
 
 **How to check:** for pages with both `custom-base-confidence` and `custom-sources`, recompute `base_confidence` using the formula in `llm-wiki/SKILL.md`. Drift is `|stored − recomputed| > 0.05`.
 
-**How to fix (`--fix` only):** rewrite the `custom-base-confidence` attribute via `document set-attr`. **Also update the body's YAML** if it contains a `base_confidence:` line — otherwise the body and index drift apart on the next read. Use `fs replace` for the targeted YAML line edit, or rewrite the whole body via `fs write --overwrite` if multiple frontmatter lines change.
+**How to fix (`--fix` only):** rewrite the `custom-base-confidence` attribute via `block set-attrs`. **Also update the body's YAML** if it contains a `base_confidence:` line — otherwise the body and index drift apart on the next read. Use `fs replace` for the targeted YAML line edit, or rewrite the whole body via `fs write --overwrite` if multiple frontmatter lines change.
 
 #### Migration timeline
 
@@ -338,7 +338,7 @@ Registry pass — for each page with `custom-relationships`, parse the JSON. For
 - Broken target: update or remove the entry; if the target page should exist, create it first.
 - Self-reference: remove the entry.
 
-Apply via `document set-attr` (rewrite `custom-relationships`) **and** in the body's YAML (use `fs write --overwrite` since multi-line YAML edits require whole-page rewrites — `block update` truncates).
+Apply via `block set-attrs` (rewrite `custom-relationships`) **and** in the body's YAML (use `fs write --overwrite` since multi-line YAML edits require whole-page rewrites — `block update` truncates).
 
 **Output additions:**
 
@@ -462,7 +462,7 @@ Apply these rules automatically (they enforce the documented state machine — n
 
 - **Promote `draft` → `reviewed`:** pages where `custom-lifecycle: draft` AND `custom-created` > 30 days ago AND `custom-base-confidence > 0.7`. Update both the body's YAML (`fs write --overwrite` after merging) and the custom attributes:
   ```
-  document set-attr --id <doc-id> --attrs-json '{"custom-lifecycle":"reviewed","custom-lifecycle-changed":"<today>","custom-lifecycle-reason":"auto-promoted by wiki-lint --consolidate: age>30d, confidence>0.7"}'
+  block set-attrs --id <doc-id> --attrs '{"custom-lifecycle":"reviewed","custom-lifecycle-changed":"<today>","custom-lifecycle-reason":"auto-promoted by wiki-lint --consolidate: age>30d, confidence>0.7"}'
   ```
 - **Demote `verified` → `stale`:** NOT a state transition — `stale` is a computed overlay, not a lifecycle value. Instead, for verified pages where staleness > 180 days, prepend a callout block to the body:
   ```
@@ -475,7 +475,7 @@ Apply these rules automatically (they enforce the documented state machine — n
 
 For pages with `custom-tier: supporting` (or unset) that have 0 incoming links AND haven't been updated in 90+ days:
 
-- `document set-attr --id <doc-id> --attrs-json '{"custom-tier":"peripheral"}'`.
+- `block set-attrs --id <doc-id> --attrs '{"custom-tier":"peripheral"}'`.
 - Mirror into body YAML if it has a `tier:` line.
 - Emit the demotion list for the user to review.
 - Do not demote `custom-tier: core` pages automatically.
@@ -503,7 +503,7 @@ siyuan-sisyphus fs write \
   --markdown "<rendered-body>"
 
 siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/synthesis/consolidation-<YYYY-MM-DD>"
-siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{
+siyuan-sisyphus block set-attrs --id <doc-id> --attrs '{
   "custom-title":"Consolidation Report <YYYY-MM-DD>",
   "custom-category":"synthesis",
   "custom-tags":"maintenance,consolidation",
@@ -587,4 +587,4 @@ Apply these 6 changes? [yes / no / select by number]
 
 - **Backlinks come from `get_backlinks`, not vault-wide grep.** That's the single biggest reason this skill is fast on a SiYuan-backed wiki — the index is server-maintained and tracks both wikilink references and plain-text mentions.
 - **Eventual consistency caveat:** `search fulltext` may briefly miss content written in the same skill run. When verifying just-written content (e.g. a callout you just inserted), `fs read` the page rather than searching for it.
-- **No filesystem path manipulation.** `fs replace` and `fs write --overwrite` cover every body edit; `document set-attr` covers every attribute edit; `fs mv` covers every relocation.
+- **No filesystem path manipulation.** `fs replace` and `fs write --overwrite` cover every body edit; `block set-attrs` covers every attribute edit; `fs mv` covers every relocation.

@@ -165,7 +165,7 @@ Then mirror the YAML frontmatter into custom attributes (these populate the `ial
 siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/projects/<project-slug>/<project-slug>"
 # → returns <doc-id>
 
-siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{
+siyuan-sisyphus block set-attrs --id <doc-id> --attrs '{
   "custom-title": "<title>",
   "custom-category": "projects",
   "custom-tags": "<tag1,tag2>",
@@ -258,7 +258,7 @@ siyuan-sisyphus block append \
 
 ### Update hot
 
-Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Rewrite **Recent Activity** with what was just synced — last 3 operations max. Update **Active Threads** if this project is an ongoing focus. Update **Key Takeaways** with the most important architectural insight or decision surfaced during this sync. Update the `updated` timestamp in the body's YAML and via `document set-attr`.
+Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Rewrite **Recent Activity** with what was just synced — last 3 operations max. Update **Active Threads** if this project is an ongoing focus. Update **Key Takeaways** with the most important architectural insight or decision surfaced during this sync. Update the `updated` timestamp in the body's YAML and via `block set-attrs`.
 
 ```
 siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "<rebuilt-hot>"
@@ -272,4 +272,4 @@ Write conceptually: "Synced siyuan-wiki — added wiki-capture and wiki-research
 - **Consult the tag taxonomy.** Read `/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy` if it exists, and use canonical tags.
 - **Don't copy code.** Distill the *knowledge*, not the implementation. "This project uses a debounced search pattern with 300ms delay" is useful. Pasting the actual debounce function is not.
 - **Project overview is the anchor.** The `<project-slug>` overview document is what you'd read to get oriented. Make it good.
-- **Index is eventually consistent.** Right after `fs write`, do not trust `search fulltext` to find the new page — read by path. The `query_sql ial` lookup based on `custom-*` attributes catches up faster (custom attribute writes appear immediately) but only after the `document set-attr` call returns.
+- **Index is eventually consistent.** Right after `fs write`, do not trust `search fulltext` to find the new page — read by path. The `query_sql ial` lookup based on `custom-*` attributes catches up faster (custom attribute writes appear immediately) but only after the `block set-attrs` call returns.

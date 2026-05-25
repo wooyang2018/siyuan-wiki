@@ -191,12 +191,12 @@ Always use wikilink form (`[[path/to/page]]`) for `target` values in the `relati
 
 Only add entries for links added in this cross-linker run — do not touch typed entries that were already present.
 
-After writing the body, mirror the new fields into custom attributes via `document set-attr`:
+After writing the body, mirror the new fields into custom attributes via `block set-attrs`:
 
 ```
-siyuan-sisyphus document set-attr \
+siyuan-sisyphus block set-attrs \
   --id <doc-id> \
-  --attrs-json '{"custom-relationships":"<compact-json-of-relationships>","custom-updated":"<TIMESTAMP>"}'
+  --attrs '{"custom-relationships":"<compact-json-of-relationships>","custom-updated":"<TIMESTAMP>"}'
 ```
 
 The `custom-relationships` attribute is a compact JSON string of the `relationships` list — it's what `wiki-status` insights mode and `wiki-query` read for cheap relationship traversal without parsing YAML.
@@ -226,9 +226,9 @@ For each misc page:
    ```
 
    ```
-   siyuan-sisyphus document set-attr \
+   siyuan-sisyphus block set-attrs \
      --id <misc-doc-id> \
-     --attrs-json '{"custom-affinity":"siyuan-wiki:3,another-project:1"}'
+     --attrs '{"custom-affinity":"siyuan-wiki:3,another-project:1"}'
    ```
 
 6. If any project's score ≥ 3: flag this page as a **promotion candidate** and record it for the report.
