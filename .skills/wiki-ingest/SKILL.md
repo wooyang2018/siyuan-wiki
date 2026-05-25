@@ -18,7 +18,7 @@ You are ingesting source documents into a SiYuan-backed wiki. Your job is not to
 
 ## Before You Start
 
-1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_NAME`, `SIYUAN_SOURCES_DIR`, `SIYUAN_LINK_FORMAT` (default `wikilink`), `SIYUAN_RAW_DIR` (default `_raw`), and `WIKI_STAGED_WRITES`. Then run `siyuan-sisyphus --version` and `notebook list --json`; halt on failure (do NOT silently fall back to filesystem writes — that would create files outside the notebook).
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_SOURCES_DIR`, `SIYUAN_LINK_FORMAT` (default `wikilink`), `SIYUAN_RAW_DIR` (default `_raw`), and `WIKI_STAGED_WRITES`. Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure or if the permission level is not `rwd` (this is a write-class skill — do NOT silently fall back to filesystem writes; that would create files outside the notebook).
 2. **Check `WIKI_STAGED_WRITES`** — if `true`, all new and updated category pages go to `/<notebook>/_staging/<category>/<slug>` instead of their final hpath. Tell the user at the start: "Staged writes mode is enabled — pages will land in `_staging/` for your review. Run `/wiki-stage-commit` when ready to promote."
 3. **Read the manifest** to know what's already been ingested:
    ```
@@ -77,7 +77,7 @@ In raw mode, enumerate documents under `/_raw/` via:
 ```
 siyuan-sisyphus search query_sql --stmt "
   SELECT id, hpath, name FROM blocks
-  WHERE type='d' AND hpath LIKE '/_raw/%' AND name != '_index'
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/_raw/%' AND name != '_index'
   LIMIT 100
 "
 ```
@@ -149,7 +149,7 @@ For each candidate page, check existence and read its index metadata in one batc
 ```
 siyuan-sisyphus search query_sql --stmt "
   SELECT id, hpath, name, ial FROM blocks
-  WHERE type='d' AND hpath IN ('/concepts/transformer','/entities/vaswani','/skills/fine-tuning')
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath IN ('/concepts/transformer','/entities/vaswani','/skills/fine-tuning')
   LIMIT 50
 "
 ```
@@ -220,7 +220,7 @@ siyuan-sisyphus fs write \
 Mirror the frontmatter into custom attributes:
 
 ```
-siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/<category>/<slug>"
+siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<category>/<slug>"
 # capture the returned doc id, then:
 siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{
   "custom-title": "<title>",
@@ -301,7 +301,7 @@ After writing pages, check that wikilinks work in both directions. SiYuan's back
 To verify a wikilink resolves:
 
 ```
-siyuan-sisyphus document lookup --notebook "<notebook>" --hpath "/<target-hpath>"
+siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<target-hpath>"
 ```
 
 If it returns no doc id, the link is broken — fix it before finalizing the page.

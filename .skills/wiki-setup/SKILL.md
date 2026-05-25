@@ -27,16 +27,16 @@ Before anything else:
 
 3. If either command fails, **halt** and tell the user: "siyuan-sisyphus is not reachable. Run `siyuan-sisyphus init` (or `siyuan-sisyphus config list`) to configure a profile, then re-run wiki-setup." Do not attempt any filesystem fallback.
 
-The JSON list of notebooks from step 2 is needed in Step 2 — capture it.
+The JSON list of notebooks from step 2 is the authoritative source for the next two steps. **Capture both the `id` and the `name` of every notebook** — you will need the id to disambiguate same-named notebooks and to populate `SIYUAN_NOTEBOOK_ID` in `.env`. This is the one place in the framework where `notebook list --json` is preferred over `notebook get-permissions`, because at this stage we may not yet know the target notebook id.
 
 ## Step 1: Create or Update .env
 
-If `.env` doesn't exist, copy `.env.example` to `.env`. Then ask the user (one question at a time) and write the answers into `.env`:
+If `.env` doesn't exist, copy `.env.example` to `.env`. Then ask the user (one question at a time) and write the answers into `.env`. Two notebook variables are required and must be written together:
 
-1. **Which SiYuan notebook should host the wiki?** → `SIYUAN_NOTEBOOK_NAME`
-   - This is the notebook NAME (e.g. `my-knowledge-base`), not a filesystem path.
-   - Show the user the notebook list captured in Step 0 and let them pick an existing one, or type a new name to create.
-   - If they type a name not in the list, mark it as "to be created in Step 2".
+1. **Which SiYuan notebook should host the wiki?** → ask for the notebook NAME (e.g. `my-knowledge-base`), then resolve it to an id from the Step 0 JSON.
+   - Show the user the full notebook list (id + name) and let them pick an existing one, or type a new name to create.
+   - Filter the list by exact name match against the typed value. **If exactly one match**, capture its `id` and write both `SIYUAN_NOTEBOOK_NAME` and `SIYUAN_NOTEBOOK_ID` to `.env`. **If multiple matches** (same name reused), surface the duplicates with their ids and ask the user to pick one; write both vars. **If no match**, mark it as "to be created in Step 2" and defer the id write until after `notebook create` returns it.
+   - The id is what every CLI command other than `fs *` uses (`--notebook`, `query_sql ... WHERE box=`, `document lookup`, `notebook get-permissions`). The name only feeds `fs *` workspace paths. Skills MUST NOT derive one from the other at runtime — both come from `.env` directly.
 
 2. **Where are your source documents?** → `SIYUAN_SOURCES_DIR`
    - Filesystem paths, comma-separated. Sources are still read off the local filesystem; only the wiki itself lives in SiYuan.
@@ -55,18 +55,23 @@ If `.env` doesn't exist, copy `.env.example` to `.env`. Then ask the user (one q
    - Set to `true` for team wikis, high-stakes domains, or any notebook where the human wants final say on every LLM-written page.
    - When enabled, all new/updated pages land under `/<notebook>/_staging/<category>/` first; run `/wiki-stage-commit` to review and promote them.
 
-Also write `~/.siyuan-wiki/config` with the same `SIYUAN_NOTEBOOK_NAME` so cross-project skills (`wiki-update` / `wiki-query`) work from anywhere.
+Also write `~/.siyuan-wiki/config` with the same `SIYUAN_NOTEBOOK_ID`, `SIYUAN_NOTEBOOK_NAME`, and `SIYUAN_WIKI_REPO` so cross-project skills (`wiki-update` / `wiki-query`) work from anywhere.
 
 ## Step 2: Ensure the Notebook Exists
 
-Look up `SIYUAN_NOTEBOOK_NAME` in the JSON list from Step 0:
+Use the JSON list from Step 0 to find the target notebook by name (case-sensitive exact match):
 
-- **If it exists**, verify the access level is `rwd` (read/write/delete). If `d` is missing, warn the user that destructive skills (`wiki-lint`, `wiki-rebuild`, `cross-linker`'s `find_replace`) will refuse to run until they grant delete permission.
-- **If it does not exist**, ask explicitly: "Notebook `<name>` does not exist. Should I create it?" On yes:
+- **If exactly one match**, capture its `id` and write `SIYUAN_NOTEBOOK_ID` + `SIYUAN_NOTEBOOK_NAME` into `.env` (and `~/.siyuan-wiki/config`). Then verify the access level via `notebook get-permissions --notebook "<id>"`. Permission must be `rwd` for full functionality. If `d` is missing (`rw`), warn the user that destructive skills (`wiki-lint`, `wiki-rebuild`, `cross-linker`'s `find_replace`) will refuse to run until they grant delete permission. If only `r`, halt — even `wiki-setup` itself needs write access.
+
+- **If multiple matches** (same name reused), surface the duplicates with their ids and ask the user to pick one. Write both ID + NAME after they decide.
+
+- **If no match**, ask explicitly: "Notebook `<name>` does not exist. Should I create it?" On yes:
 
   ```
   siyuan-sisyphus notebook create --name "<SIYUAN_NOTEBOOK_NAME>"
   ```
+
+  The CLI returns the new id in its output; capture it and write both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` to `.env` and `~/.siyuan-wiki/config` immediately. Newly created notebooks may take a brief indexing delay (a few seconds) before `document lookup` and `query_sql` can see documents written into them — the rest of this skill tolerates that lag by reading-by-path right after every write rather than searching for it.
 
 Do not silently create notebooks — always confirm.
 
@@ -194,7 +199,7 @@ siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" --overw
 After writing, look up and cache the document ids of `/index`, `/log`, `/hot`, and `/_meta/manifest`:
 
 ```
-siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/log"
+siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"
 …
 ```
 
@@ -226,16 +231,16 @@ Run a sanity check via `siyuan-sisyphus`:
 - [ ] For each special doc (`index`, `log`, `hot`, `_meta/manifest`, `_meta/taxonomy`):
 
   ```
-  siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/<doc>"
+  siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<doc>"
   ```
   returns a doc id.
 - [ ] For each category (`concepts`, `entities`, `skills`, `references`, `synthesis`, `journal`, `projects`, `_archives`, `_raw`, `_staging`):
 
   ```
-  siyuan-sisyphus search query_sql --stmt "SELECT hpath FROM blocks WHERE type='d' AND hpath LIKE '/<cat>/%' LIMIT 1"
+  siyuan-sisyphus search query_sql --stmt "SELECT hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/<cat>/%' LIMIT 1"
   ```
   returns at least one row (the `_index` placeholder).
-- [ ] `.env` has `SIYUAN_NOTEBOOK_NAME` set (and the value is the same as `~/.siyuan-wiki/config` if both exist).
+- [ ] `.env` has both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` set (and the values match `~/.siyuan-wiki/config` if both exist).
 - [ ] Source directories from `SIYUAN_SOURCES_DIR` (if any) exist and are readable on the local filesystem.
 
 Report results and tell the user they can now:

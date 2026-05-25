@@ -18,7 +18,7 @@ You are answering questions against a compiled SiYuan-backed wiki, not raw sourc
 
 ## Before You Start
 
-1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. Prefer `~/.siyuan-wiki/config` for cross-project queries when present, even if it's a symlink to the notebook's `.env`. This gives `SIYUAN_NOTEBOOK_NAME`. Then run `siyuan-sisyphus --version` and `notebook list --json`; halt on failure (do NOT silently fall back to filesystem reads).
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. Prefer `~/.siyuan-wiki/config` for cross-project queries when present, even if it's a symlink to the notebook's `.env`. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`) and `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths). Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure. **This is a read-class skill** — any of `r` / `rw` / `rwd` permission is acceptable. Do NOT silently fall back to filesystem reads.
 2. Read the **hot cache** first — it gives you instant context on recent activity. If the user's question is about something ingested recently, `/<notebook>/hot` may answer it before you even open the index:
    ```
    siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"
@@ -67,7 +67,7 @@ Build a candidate set *without opening any page bodies*. SiYuan's block index al
 siyuan-sisyphus search query_sql --stmt "
   SELECT id, hpath, name, ial
   FROM blocks
-  WHERE type='d' AND hpath NOT LIKE '/_%'
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
   LIMIT 200
 "
 ```
@@ -88,7 +88,7 @@ For more targeted SQL when the query has obvious terms:
 ```
 siyuan-sisyphus search query_sql --stmt "
   SELECT id, hpath, name, ial FROM blocks
-  WHERE type='d' AND (
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND (
        name LIKE '%<term>%'
     OR ial  LIKE '%custom-tags=%<term>%'
     OR ial  LIKE '%custom-summary=%<term>%'
@@ -130,7 +130,7 @@ Only when Steps 2 and 3 don't answer the question:
   - Read the `relationships:` frontmatter block of each candidate. Each entry gives a typed, directional edge (`extends`, `implements`, `contradicts`, `derived_from`, `uses`, `replaces`, `related_to`).
   - Also walk backlinks via:
     ```
-    siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_NAME>" --hpath "/<candidate-hpath>"
+    siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<candidate-hpath>"
     siyuan-sisyphus search get_backlinks --id <docId> --mode both
     ```
     This is the right primitive for "every page that references X" — far cheaper than grepping the entire notebook.

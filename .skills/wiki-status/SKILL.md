@@ -21,7 +21,7 @@ This skill is **read-only** — it never writes wiki content. The single excepti
 
 ## Before You Start
 
-1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_NAME`, `SIYUAN_SOURCES_DIR`, `CLAUDE_HISTORY_PATH`, `CODEX_HISTORY_PATH`. Then run `siyuan-sisyphus --version` and `notebook list --json`; halt on failure.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_SOURCES_DIR`, `CLAUDE_HISTORY_PATH`, `CODEX_HISTORY_PATH`. Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure. Default mode is read-class (any of `r` / `rw` / `rwd` works); insights mode is also read-only.
 2. **Read the manifest.** Call `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`, regex out the JSON between ` ```json ` … ` ``` `, and parse. If the manifest document doesn't exist, this is a fresh notebook with nothing ingested — proceed and report everything as "new".
 
 ## The Manifest
@@ -140,7 +140,7 @@ siyuan-sisyphus search query_sql --stmt "
     SUM(CASE WHEN ial LIKE '%custom-visibility=pii%'      THEN 1 ELSE 0 END) AS pii,
     COUNT(*) AS total
   FROM blocks
-  WHERE type='d' AND hpath NOT LIKE '/_%'
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
   LIMIT 1
 "
 ```
@@ -156,7 +156,7 @@ siyuan-sisyphus search query_sql --stmt "
     COUNT(*) AS pages,
     MAX(updated) AS last_updated
   FROM blocks
-  WHERE type='d' AND hpath NOT LIKE '/_%'
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
   GROUP BY category
   LIMIT 50
 "
@@ -167,7 +167,7 @@ siyuan-sisyphus search query_sql --stmt "
 ```
 siyuan-sisyphus search query_sql --stmt "
   SELECT hpath, updated FROM blocks
-  WHERE type='d' AND hpath LIKE '/_staging/%'
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/_staging/%'
   ORDER BY updated ASC
   LIMIT 50
 "
@@ -251,7 +251,7 @@ After building the status summary:
        COUNT(*) AS pages,
        SUM(length) AS chars
      FROM blocks
-     WHERE type='d' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
      GROUP BY tier
      LIMIT 10
    "
@@ -280,7 +280,7 @@ Replace the old single-line Recommendation with a ranked **What to Do Next** sec
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT hpath, name FROM blocks
-     WHERE type='d' AND hpath LIKE '/_raw/%' AND name != '_index'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/_raw/%' AND name != '_index'
      LIMIT 50
    "
    ```
@@ -290,7 +290,7 @@ Replace the old single-line Recommendation with a ranked **What to Do Next** sec
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, hpath, updated FROM blocks
-     WHERE type='d' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
        AND updated < strftime('%Y%m%d%H%M%S', 'now', '-90 days')
      LIMIT 200
    "
@@ -337,7 +337,7 @@ Where the delta report tells the user what's pending, insights mode tells them w
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, hpath, name, ial FROM blocks
-     WHERE type='d' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
      LIMIT 5000
    "
    ```
@@ -358,7 +358,7 @@ Where the delta report tells the user what's pending, insights mode tells them w
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, markdown FROM blocks
-     WHERE type='d' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
      LIMIT 5000
    "
    ```
