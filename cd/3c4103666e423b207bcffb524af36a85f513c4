@@ -1,0 +1,25 @@
+SETUP.md
+  s_481c5d99297242::t_d1f59f1c46fecb 3
+  s_481c5d99297242::t_ef58f14dcec511 7
+setup.sh
+  s_481c5d99297242::t_3a2f9c886bed50 308,314
+  s_481c5d99297242::t_7ba51bfaea32af 310,315
+README.md
+  s_481c5d99297242::t_2d28b31cedff5c 228,236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "cd3c4103666e423b207bcffb524af36a85f513c4",
+  "prompts": {},
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
