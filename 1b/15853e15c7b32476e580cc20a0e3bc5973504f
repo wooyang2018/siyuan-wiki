@@ -1,0 +1,42 @@
+.skills/memory-bridge/SKILL.md
+  s_481c5d99297242::t_12f3370cb68357 168-169,171-174,177
+  s_481c5d99297242::t_3bb2035061d253 86-97,101-102,104,106-107
+.skills/wiki-capture/SKILL.md
+  ai_agent 17-20,185,189,191,196,207,209,212-225,228-230,232-254,257,259,261-266
+.skills/wiki-agent/SKILL.md
+  s_481c5d99297242::t_f23e1a1ba217cb 248-249,251-254
+.skills/ingest-url/SKILL.md
+  s_481c5d99297242::t_066685ae4e6cbd 74-83
+.skills/wiki-context-pack/SKILL.md
+  s_481c5d99297242::t_ea6b4eaef384bc 49
+  s_481c5d99297242::t_203fac0002c27b 122-123,125-128
+  s_481c5d99297242::t_95879e8605a8c0 17-19
+.skills/wiki-synthesize/SKILL.md
+  s_481c5d99297242::t_588915f4d51646 34,36-39,42
+.skills/wiki-research/SKILL.md
+  ai_agent 5,12,16-19,24,169,173,186,188,193,195,197,200-213,216-218,220-242,245,247,249-255
+.skills/wiki-dedup/SKILL.md
+  s_481c5d99297242::t_1b098168931c0c 220-222,224-226,228-237,240-243
+  s_481c5d99297242::t_9065e0b4ebed11 180
+  s_481c5d99297242::t_5cbc71ae3150aa 38-54,56-63,65-67
+  s_481c5d99297242::t_0e51266e42a9bf 255
+  s_481c5d99297242::t_948244489aa541 259-260,262-265
+.skills/data-ingest/SKILL.md
+  ai_agent 4,14,18-21,30,132,145,150,152,154,157-170,173-175,177-199,202,204,206-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "1b15853e15c7b32476e580cc20a0e3bc5973504f",
+  "prompts": {},
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
