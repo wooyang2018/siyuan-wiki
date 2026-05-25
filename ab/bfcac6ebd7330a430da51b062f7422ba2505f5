@@ -1,0 +1,33 @@
+.skills/wiki-ingest/SKILL.md
+  s_481c5d99297242::t_c5a5a9d292b590 21
+.skills/wiki-setup/SKILL.md
+  s_481c5d99297242::t_f64df0f9accbb2 62,64-68,74
+  s_481c5d99297242::t_7cc1dd53fe995c 34,36-39,58
+  s_481c5d99297242::t_353df17623f03d 240,243
+  s_481c5d99297242::t_41e58b66cb9b24 30
+.skills/wiki-status/SKILL.md
+  s_481c5d99297242::t_aee16a95d9fead 24
+.skills/wiki-query/SKILL.md
+  s_481c5d99297242::t_c9cb3ef8cadae6 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "abbfcac6ebd7330a430da51b062f7422ba2505f5",
+  "prompts": {},
+  "humans": {
+    "h_cf037dcb817b82": {
+      "author": "weyoungli <weyoungli@tencent.com>"
+    }
+  },
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
