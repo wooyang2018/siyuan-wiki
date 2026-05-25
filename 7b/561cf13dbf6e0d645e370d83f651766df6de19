@@ -1,0 +1,23 @@
+.skills/ingest-url/SKILL.md
+  ai_agent 270
+.skills/wiki-research/SKILL.md
+  ai_agent 203
+.skills/wiki-agent/SKILL.md
+  ai_agent 291
+.skills/wiki-capture/SKILL.md
+  ai_agent 215
+.skills/wiki-dedup/SKILL.md
+  ai_agent 285
+.skills/wiki-synthesize/SKILL.md
+  ai_agent 164
+.skills/llm-wiki/SKILL.md
+  ai_agent 553-557
+.skills/data-ingest/SKILL.md
+  ai_agent 160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "7b561cf13dbf6e0d645e370d83f651766df6de19",
+  "prompts": {}
+}
