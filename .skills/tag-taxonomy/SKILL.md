@@ -1,7 +1,7 @@
 ---
 name: tag-taxonomy
 description: >
-  Enforce consistent tagging across the Obsidian wiki using a controlled vocabulary.
+  Enforce consistent tagging across the SiYuan-backed wiki using a controlled vocabulary.
   Use this skill when the user says "fix my tags", "normalize tags", "clean up tags",
   "tag audit", "what tags should I use", "tag taxonomy", or whenever you're creating or
   updating wiki pages and need to choose the right tags. Also trigger when the user asks
@@ -15,13 +15,14 @@ You are enforcing consistent tagging across the wiki by normalizing tags to a co
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`
-2. Read `$SIYUAN_NOTEBOOK_NAME/_meta/taxonomy.md` — this is the canonical tag list
-3. Read `index.md` to understand the wiki's scope
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and no extra vars (this skill operates on `/_meta/taxonomy` and the registry only).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read `/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy` (or the relevant input document) and `/<SIYUAN_NOTEBOOK_NAME>/index` (`fs read`) for context on the notebook's current scope.
+
 
 ## The Taxonomy File
 
-The canonical tag vocabulary lives at `$SIYUAN_NOTEBOOK_NAME/_meta/taxonomy.md`. It defines:
+The canonical tag vocabulary lives at `/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy.md`. It defines:
 
 - **Canonical tags** — the tags that should be used
 - **Aliases** — common alternatives that should be mapped to the canonical form
@@ -55,10 +56,22 @@ When the user wants to see the current state of tags:
 
 ### Step 1: Scan all pages
 
+A single SQL query against the notebook block index pulls every live document with its `custom-tags` (parsed out of `ial`) — no per-page reads needed:
+
 ```
-Glob: $VAULT_PATH/**/*.md (excluding _archives/, .obsidian/, _meta/)
-Extract: tags field from YAML frontmatter
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, ial FROM blocks
+  WHERE type='d'
+    AND box='<SIYUAN_NOTEBOOK_ID>'
+    AND hpath NOT LIKE '/_archives/%'
+    AND hpath NOT LIKE '/_raw/%'
+    AND hpath NOT LIKE '/_staging/%'
+    AND hpath NOT LIKE '/_meta/%'
+  LIMIT 5000
+"
 ```
+
+For each row, parse `custom-tags` from the `ial` column (split on `,`).
 
 ### Step 2: Build a tag frequency table
 
@@ -168,10 +181,13 @@ When the user wants to add a tag to the vocabulary:
 
 ## After Any Tag Operation
 
-Append to `log.md`:
+Append one line to the cached `/log` doc id (look it up once via `document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"` and cache the id back to `manifest._meta.cached_doc_ids`):
 
 ```
-- [TIMESTAMP] TAG_AUDIT tags_normalized=N unknown_tags=M pages_modified=P
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] TAG_AUDIT tags_normalized=N unknown_tags=M pages_modified=P"
 ```
 
 Or for normalization:
@@ -180,39 +196,4 @@ Or for normalization:
 - [TIMESTAMP] TAG_NORMALIZE tags_renamed=N pages_modified=M new_tags_added=P
 ```
 
-**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Tag audit: normalized 14 tags across 28 pages; 2 new canonical tags added." Keep the last 3 operations. Update `updated` timestamp.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Tag audit: normalized 14 tags across 28 pages; 2 new canonical tags added." Keep the last 3 operations. Update `updated` timestamp.

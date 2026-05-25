@@ -1,7 +1,7 @@
 ---
 name: daily-update
 description: >
-  Run the daily wiki maintenance cycle: check all source freshness, update the index, and regenerate hot.md.
+  Run the daily wiki maintenance cycle: check all source freshness, update the index, and regenerate /<SIYUAN_NOTEBOOK_NAME>/hot.
   Use this skill when the user says "/daily-update", "run the daily update", "update everything", "morning sync",
   "refresh the wiki index", or when triggered by the launchd cron at 9 AM. Also use to set up or verify the
   cron + terminal notification infrastructure for the first time ("set up the daily cron", "install the
@@ -10,18 +10,22 @@ description: >
 
 # Daily Update — Wiki Maintenance Cycle
 
-You run a lightweight maintenance pass over the wiki: check source freshness, refresh the index, update hot.md, and write the state file that the terminal notification reads.
+You run a lightweight maintenance pass over the wiki: check source freshness, refresh the index, update /<SIYUAN_NOTEBOOK_NAME>/hot, and write the state file that the terminal notification reads.
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `OBSIDIAN_WIKI_REPO`.
-2. **Derive vault-scoped state dir** — all runtime state is scoped to the resolved vault, not global:
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `SIYUAN_WIKI_REPO` (where this fork is cloned, used to invoke other skills) and the various `<TOOL>_HISTORY_PATH` env vars consumed by ingest skills.
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. **Notebook-scoped state dir** — all runtime state (cron stamps, last-run markers, freshness reports) lives keyed by the notebook id, not globally:
+
    ```bash
-   VAULT_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null | cut -c1-8 || md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" | cut -c1-8)
-   STATE_DIR="$HOME/.siyuan-wiki/state/$VAULT_ID"
+   STATE_DIR="$HOME/.siyuan-wiki/state/<SIYUAN_NOTEBOOK_ID>"
    mkdir -p "$STATE_DIR"
    ```
-3. Read `$SIYUAN_NOTEBOOK_NAME/.manifest.json`.
+
+   The id is already a stable, collision-free key — no md5 derivation needed.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` via `fs read` and parse the JSON body (strip the ` ```json … ``` ` fence).
+
 
 ## Modes
 
@@ -31,22 +35,22 @@ Execute the maintenance cycle:
 
 **Step 1: Source freshness check**
 
-Compare each source in `.manifest.json` against its file's modification time. Classify as:
+Compare each source in `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` against its file's modification time. Classify as:
 - **Fresh** — `mtime ≤ ingested_at`
 - **Stale** — `mtime > ingested_at` (new content exists, not yet ingested)
 - **Missing** — source file no longer exists
 
 **Step 2: Index refresh**
 
-Read `$SIYUAN_NOTEBOOK_NAME/index.md`. If any pages in the vault are missing from the index (or vice versa), update the index. Use `find $SIYUAN_NOTEBOOK_NAME -name "*.md" -not -path "*/_*"` to enumerate vault pages, then reconcile against the index.
+Read `/<SIYUAN_NOTEBOOK_NAME>/index`. If any pages in the notebook are missing from the index (or vice versa), update the index. Use `find $SIYUAN_NOTEBOOK_NAME -name "*.md" -not -path "*/_*"` to enumerate vault pages, then reconcile against the index.
 
-**Step 3: hot.md update**
+**Step 3: /<SIYUAN_NOTEBOOK_NAME>/hot update**
 
-Read `hot.md`. If it's >48h old based on its `updated:` frontmatter, regenerate it: read the 10 most recently modified wiki pages and write a fresh ~500-word semantic snapshot of what the wiki covers. This keeps the next session's context warm without a full vault crawl.
+Read `/<SIYUAN_NOTEBOOK_NAME>/hot`. If it's >48h old based on its `updated:` frontmatter, regenerate it: read the 10 most recently modified wiki pages and write a fresh ~500-word semantic snapshot of what the wiki covers. This keeps the next session's context warm without a full vault crawl.
 
 **Step 4: Write state**
 
-Write to the vault-scoped `$STATE_DIR` derived in "Before You Start":
+Write to the notebook-scoped `$STATE_DIR` derived in "Before You Start":
 
 ```bash
 date +%s > "$STATE_DIR/.last_update"
@@ -60,26 +64,30 @@ After the cycle, spawn `impl-validator` as a subagent:
 
 ```
 impl-validator check:
-  goal: "Daily wiki maintenance — index reconciled, hot.md refreshed, state file written"
+  goal: "Daily wiki maintenance — index reconciled, /<SIYUAN_NOTEBOOK_NAME>/hot refreshed, state file written"
   artifacts:
-    - $SIYUAN_NOTEBOOK_NAME/index.md
-    - $SIYUAN_NOTEBOOK_NAME/hot.md
+    - /<SIYUAN_NOTEBOOK_NAME>/index
+    - /<SIYUAN_NOTEBOOK_NAME>/hot
     - $STATE_DIR/.last_update
     - $STATE_DIR/.pending_delta
   checks:
     - Does .last_update contain a recent Unix timestamp (within the last 60 seconds)?
     - Does .pending_delta contain a non-negative integer?
-    - Does hot.md have an updated: frontmatter field set to today?
-    - Does index.md list at least as many pages as exist in the vault?
+    - Does /<SIYUAN_NOTEBOOK_NAME>/hot have an updated: frontmatter field set to today?
+    - Does /<SIYUAN_NOTEBOOK_NAME>/index list at least as many pages as exist in the notebook?
 ```
 
 Apply any FAILs before logging.
 
 **Step 6: Log**
 
-Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
+Append one line to the cached `/log` doc id:
+
 ```
-- [TIMESTAMP] DAILY-UPDATE fresh=N stale=N missing=N index_added=N hot_refreshed=true|false
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<ISO-8601>] DAILY-UPDATE fresh=N stale=N missing=N index_added=N hot_refreshed=true|false"
 ```
 
 **Step 7: Report to user**
@@ -89,7 +97,7 @@ Append to `$SIYUAN_NOTEBOOK_NAME/log.md`:
 
 - Sources: N fresh · N stale · N missing
 - Index: N pages (N added, N removed)
-- hot.md: refreshed / up to date
+- /<SIYUAN_NOTEBOOK_NAME>/hot: refreshed / up to date
 
 Stale sources (run to sync):
   /wiki-history-ingest claude   — N sessions since last ingest
@@ -102,14 +110,14 @@ Walk the user through first-time setup:
 
 **Step 1: Verify script exists**
 
-Check that `$OBSIDIAN_WIKI_REPO/scripts/daily-update.sh` exists and is executable. If not, point the user to it.
+Check that `$SIYUAN_WIKI_REPO/scripts/daily-update.sh` exists and is executable. If not, point the user to it.
 
 **Step 2: Install launchd plist**
 
 ```bash
 # Replace placeholder in plist
-sed "s|OBSIDIAN_WIKI_REPO|$OBSIDIAN_WIKI_REPO|g" \
-  "$OBSIDIAN_WIKI_REPO/scripts/com.siyuan-wiki.daily-update.plist" \
+sed "s|SIYUAN_WIKI_REPO|$SIYUAN_WIKI_REPO|g" \
+  "$SIYUAN_WIKI_REPO/scripts/com.siyuan-wiki.daily-update.plist" \
   > "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
 
 # Load it
@@ -136,20 +144,20 @@ Check if `wiki-notify.sh` is already sourced in that rc file. If not, append:
 ```bash
 echo "" >> "$RC_FILE"
 echo "# siyuan-wiki terminal notification" >> "$RC_FILE"
-echo "source $OBSIDIAN_WIKI_REPO/scripts/wiki-notify.sh" >> "$RC_FILE"
+echo "source $SIYUAN_WIKI_REPO/scripts/wiki-notify.sh" >> "$RC_FILE"
 ```
 
 For Fish shell, source syntax is different — provide the manual instruction:
 ```fish
 # Add to ~/.config/fish/config.fish:
-bass source $OBSIDIAN_WIKI_REPO/scripts/wiki-notify.sh
+bass source $SIYUAN_WIKI_REPO/scripts/wiki-notify.sh
 # (requires bass plugin, or copy the logic natively)
 ```
 
 **Step 4: Run the script once**
 
 ```bash
-bash "$OBSIDIAN_WIKI_REPO/scripts/daily-update.sh"
+bash "$SIYUAN_WIKI_REPO/scripts/daily-update.sh"
 ```
 
 This initializes `$STATE_DIR/.last_update` so the terminal notification works immediately.
@@ -162,38 +170,3 @@ Tell the user:
 - State is stored in `~/.siyuan-wiki/state/<vault-id>/` — supports multiple vaults independently
 - They can run `/daily-update` anytime to force a sync
 - Logs go to `/tmp/siyuan-wiki-daily.log`
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`
