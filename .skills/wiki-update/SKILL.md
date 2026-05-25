@@ -194,7 +194,7 @@ The `document lookup → set-attr` pair is run once per page-write. Cache the do
   ```
 
 - If a page already exists, **merge** new information into it. Don't create duplicates. Read the existing body via `fs read`, integrate the new findings, write the merged body via `fs write --overwrite`, update `updated` in both YAML and custom attrs, and add this project to `custom-sources`.
-- If you're creating a new page, write it as above and let SiYuan auto-create any missing parent documents.
+- If you're creating a new page, write it as above. **Parent documents must already exist** — `fs write` does NOT auto-create missing parents. The canonical category roots (`/concepts`, `/entities`, `/skills`, `/references`, `/synthesis`, `/journal`, `/projects`, `/_meta`) are seeded by `wiki-setup` so writes one level deep (e.g. `/projects/<project-slug>`) succeed. If your write goes deeper (e.g. `/projects/<project-slug>/notes/<sub-slug>`), seed the intermediate parent (`/projects/<project-slug>/notes`) first with a one-line placeholder body.
 
 ## Step 5: Cross-link
 

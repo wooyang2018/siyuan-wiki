@@ -193,7 +193,7 @@ Controlled tag vocabulary, owned by `tag-taxonomy`. Plain markdown body.
 
 ### `/<notebook>/_raw/`, `/<notebook>/_staging/`, `/<notebook>/_archives/`
 
-Document subtrees, not filesystem directories. Created on demand via `fs write --path "/<notebook>/_raw/<slug>" ...`. SiYuan auto-creates intermediate parent documents when the path doesn't exist yet.
+Document subtrees, not filesystem directories. Created on demand via `fs write --path "/<notebook>/_raw/<slug>" ...`. **The CLI creates one document at a time and does NOT auto-create missing parent documents** — if `/<notebook>/_raw` does not yet exist, the write fails with `Parent document not found at "/<notebook>/_raw"`. Seed parent documents first (write the parent path with empty/placeholder body), then their children. `wiki-setup` does this depth-first for the canonical category set; ad-hoc skills that introduce a new subtree must do the same.
 
 ## 4. Storage Primitives
 
@@ -202,7 +202,7 @@ Every read/write goes through one of these primitives. **No direct filesystem ac
 | Primitive | Purpose | siyuan-sisyphus command |
 |---|---|---|
 | `read_page(path)` → markdown | Read a document body in full (CLI auto-paginates long bodies) | `fs read --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>"` |
-| `write_page(path, md, overwrite=true)` | Whole-page write/rewrite (creates the document and any missing parents on demand; `overwrite=true` replaces existing body while preserving the document node and title) | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>" --markdown "<md>" --overwrite` |
+| `write_page(path, md, overwrite=true)` | Whole-page write/rewrite. `overwrite=true` replaces existing body while preserving the document node and title. **Does NOT auto-create missing parent documents** — write parents first if the subtree is new (see §11 Path Shape). | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>" --markdown "<md>" --overwrite` |
 | `append_block(path, md)` | Append one or more markdown blocks to an existing document | First `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `block append --parent-id <docId> --data-type markdown --data "<md>"` |
 | `list_pages(category?)` → rows | Enumerate documents (id, hpath, name, ial) without reading bodies | `search query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath LIKE '/<category>/%' LIMIT 500"`. **Every `query_sql` MUST include `box='$SIYUAN_NOTEBOOK_ID'`** — without it, SiYuan's permission filter strips the entire result set if any other open notebook lacks read permission. |
 | `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` |

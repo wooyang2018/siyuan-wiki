@@ -279,7 +279,7 @@ Other skills should handle redirect stubs as follows:
 Every page-write throughout this skill uses the **two-call pattern** documented in `llm-wiki/SKILL.md` §4–§5: keep the YAML frontmatter at the top of the document body for export/migration parity, AND mirror the same fields into custom attributes via `document set-attr` so `query_sql ... WHERE ial LIKE '%custom-tags=%foo%' AND box='<SIYUAN_NOTEBOOK_ID>'` can hit the index without ever reading the body.
 
 ```
-# 1. Whole-page write (creates the document and any missing parents)
+# 1. Whole-page write (parent doc must exist; fs write does NOT auto-create missing parents)
 siyuan-sisyphus fs write \
   --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
   --markdown "<full body including --- YAML --- frontmatter and the markdown content>" \

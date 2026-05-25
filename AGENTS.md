@@ -11,7 +11,7 @@ Concept mapping vs. the original Obsidian framework:
 | obsidian-wiki concept | SiYuan equivalent | Primitive |
 |---|---|---|
 | `$VAULT` filesystem path | notebook by id (immutable) + name (display) | `notebook list --json` to discover both |
-| Folder under vault (`concepts/`) | document subtree (`/concepts/<page>`) | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/concepts/<slug>" --markdown ...` (auto-creates parents) |
+| Folder under vault (`concepts/`) | document subtree (`/concepts/<page>`) | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/concepts/<slug>" --markdown ...` (parent doc `/concepts` must exist first; `fs write` does NOT auto-create missing parents) |
 | Markdown page on disk | SiYuan document (one root block) | `fs write --overwrite` (whole file) / `block append` (incremental) |
 | YAML frontmatter | document custom attributes (`custom-*`) | first `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get doc id, then `document set-attr --id <doc-id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
 | `[[wikilink]]` text | block reference OR plain `[[wikilink]]` text | SiYuan parses `[[wikilink]]` markdown natively when the link target document exists |

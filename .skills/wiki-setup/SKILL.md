@@ -77,25 +77,35 @@ Do not silently create notebooks — always confirm.
 
 ## Step 3: Create the Subtree Skeleton
 
-SiYuan auto-creates parent documents when you `fs write` into a path that doesn't yet exist, so the cleanest way to seed the structure is to write one placeholder document per category. For each `cat` in `SIYUAN_CATEGORIES` (default: `concepts,entities,skills,references,synthesis,journal`), write a category index:
+`siyuan-sisyphus fs write` creates **one document at a time**; it does NOT auto-create missing parents. Writing `/X/Y/Z` when `/X/Y` doesn't yet exist returns:
+
+```
+✗ [internal_error] Parent document not found at "/X/Y".
+```
+
+So the skeleton has to be seeded depth-first: parent doc first, then any `_index` placeholder underneath. In SiYuan, a category like `concepts` is itself a document — there's no separate "folder" concept. Writing `/<notebook>/concepts` directly creates the category document and gives later `wiki-ingest` runs a parent to write children under.
+
+For each `cat` in `SIYUAN_CATEGORIES` (default: `concepts,entities,skills,references,synthesis,journal`):
 
 ```
 siyuan-sisyphus fs write \
-  --path "/<SIYUAN_NOTEBOOK_NAME>/<cat>/_index" \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/<cat>" \
   --markdown "# <Cat>\n\n*Pages in this category will be listed by wiki-ingest.*\n"
 ```
 
-Also seed the special subtrees:
+That single write creates the category document. No `_index` child is needed — the category doc itself plays that role. Subsequent `wiki-ingest` runs write `/<notebook>/<cat>/<page-slug>` under it; that second-level write succeeds because the parent now exists.
+
+Also seed the special subtrees the same way (single doc per name, no children at this stage):
 
 ```
-siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/projects/_index"  --markdown "# Projects\n"
-siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_archives/_index" --markdown "# Archives\n"
-siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_raw/_index"      --markdown "# Raw / Staging Inbox\n\n*Drop rough notes via fs write into this subtree; the next wiki-ingest run will promote them.*\n"
-siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_staging/_index"  --markdown "# Staging\n\n*Review queue for LLM-written pages when WIKI_STAGED_WRITES=true. Promote via /wiki-stage-commit.*\n"
-siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/_index"     --markdown "# Meta\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/projects"  --markdown "# Projects\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_archives" --markdown "# Archives\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_raw"      --markdown "# Raw / Staging Inbox\n\n*Drop rough notes via fs write into this subtree; the next wiki-ingest run will promote them.*\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_staging"  --markdown "# Staging\n\n*Review queue for LLM-written pages when WIKI_STAGED_WRITES=true. Promote via /wiki-stage-commit.*\n"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/_meta"     --markdown "# Meta\n"
 ```
 
-Skip any path whose document already exists (an existing `_index` is harmless — leave it).
+If a category document already exists, `fs write` (without `--overwrite`) refuses to clobber it — so the call is safely re-runnable: existing categories are kept untouched, new ones are added. Detect "already exists" errors and treat them as success.
 
 ## Step 4: Create Special Documents
 
