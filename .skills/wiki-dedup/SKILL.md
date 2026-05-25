@@ -269,7 +269,7 @@ siyuan-sisyphus block append \
 
 Other skills should handle redirect stubs as follows:
 
-- **`wiki-export`** — skip pages with `redirects_to:` in frontmatter; they are not content nodes
+- **Downstream readers** — skip pages with `redirects_to:` in frontmatter; they are not content nodes
 - **`wiki-query`** — if a search hits a redirect stub, follow `redirects_to:` and read the canonical page instead
 - **`wiki-lint`** — validate that every `redirects_to:` wikilink resolves to an existing, non-stub page (a redirect chain — stub pointing to stub — is an error)
 - **`cross-linker`** — treat redirect stubs as non-targets; never add a new `[[wikilink]]` pointing at a stub page

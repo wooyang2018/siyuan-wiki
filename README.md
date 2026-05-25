@@ -150,7 +150,6 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | `pi-history-ingest`     | Mine `~/.pi/agent/sessions` JSONL history        | `/pi-history-ingest`     |
 | `data-ingest`           | Ingest any text — chat exports, logs, transcripts | `/data-ingest`           |
 | `ingest-url`            | Fetch and ingest a URL directly into the wiki    | `/ingest-url <url>`      |
-| `obsidian-wiki-ingest`  | Ingest an external Obsidian/SiYuan vault as a source | `/obsidian-wiki-ingest` |
 | `wiki-status`           | Show what's ingested, what's pending, the delta  | `/wiki-status`           |
 | `wiki-rebuild`          | Archive, rebuild from scratch, or restore        | `/wiki-rebuild`          |
 | `wiki-query`            | Answer questions from the wiki                   | `/wiki-query`            |
@@ -159,16 +158,21 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | `tag-taxonomy`          | Enforce consistent tag vocabulary across pages   | `/tag-taxonomy`          |
 | `llm-wiki`              | Storage protocol + page templates                | `/llm-wiki`              |
 | `wiki-update`           | Sync current project's knowledge into the wiki   | `/wiki-update`           |
-| `wiki-export`           | Export notebook graph to JSON, GraphML, Neo4j, HTML | `/wiki-export`        |
 | `wiki-capture`          | Save the current conversation as a wiki note     | `/wiki-capture`          |
+| `wiki-context-pack`     | Token-bounded slice of wiki for downstream consumption | `/wiki-context-pack` |
 | `wiki-research`         | Autonomous multi-round web research, self-filed  | `/wiki-research [topic]` |
-| `wiki-dashboard`        | Create attribute-view dashboards inside SiYuan   | `/wiki-dashboard`        |
+| `wiki-dashboard`        | SQL-rendered markdown dashboards under `/_meta/` | `/wiki-dashboard`        |
+| `wiki-dedup`            | Detect and merge duplicate pages                 | `/wiki-dedup`            |
+| `wiki-stage-commit`     | Review and promote pages from `/_staging/`       | `/wiki-stage-commit`     |
 | `wiki-synthesize`       | Discover and fill synthesis gaps across concepts | `/wiki-synthesize`       |
+| `wiki-digest`           | Weekly / monthly journal digest                  | `/wiki-digest [period]`  |
 | `wiki-agent`            | Query-driven ingest from a specific agent's history | `/wiki-claude [topic]`, `/wiki-codex [topic]`, etc. |
+| `wiki-switch`           | Manage multiple notebook profiles                | `/wiki-switch [name]`    |
 | `memory-bridge`         | Browse and diff knowledge by which AI tool wrote it | `/memory-bridge`      |
 | `daily-update`          | Daily maintenance cycle — freshness, index, hot cache | `/daily-update`     |
+| `graph-colorize`        | Tint SiYuan documents by tag/category/visibility via `custom-color` attrs | `/graph-colorize` |
 | `impl-validator`        | Validate an implementation against its stated goal | `/impl-validator`      |
-| `graph-colorize`        | **Disabled in this fork** — operated on `.obsidian/graph.json` |  |
+| `skill-creator`         | Create or modify skills in this framework        | `/skill-creator`         |
 | `wiki-dedup`            | Find and merge duplicate pages                   | `/wiki-dedup`            |
 | `wiki-digest`           | Weekly/monthly digest of new knowledge           | `/wiki-digest`           |
 | `wiki-switch`           | Switch between multiple notebook configs         | `/wiki-switch`           |

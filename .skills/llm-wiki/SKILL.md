@@ -407,7 +407,7 @@ Each entry has two required fields: `target` (a wikilink) and `type` (one of the
 
 Rules: optional field; don't duplicate an inline wikilink; direction is page-as-source → target; don't fabricate. When in doubt, use `related_to` or omit.
 
-Skills that read `relationships:`: `wiki-export` (emits typed edges), `cross-linker` (writes typed entries when inferring links), `wiki-query` (may surface type in answers).
+Skills that read `relationships:`: `cross-linker` (writes typed entries when inferring links), `wiki-query` (may surface type in answers), `wiki-status` (insights mode reports relationship coverage).
 
 ## 11. Confidence and Lifecycle
 

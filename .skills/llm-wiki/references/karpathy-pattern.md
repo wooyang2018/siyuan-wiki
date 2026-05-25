@@ -20,13 +20,26 @@ Traditional RAG rediscovers knowledge on every query — it searches raw sources
 | **Query** | Answer questions against compiled wiki with citations | When the user asks something |
 | **Lint** | Identify contradictions, orphaned pages, stale claims, missing cross-references | Periodic maintenance |
 
-## Recommended Tools
+## Recommended Tools (in Karpathy's original pattern)
 
 - **Obsidian** — IDE for browsing and exploring the wiki
 - **Web Clipper** — Browser extension for converting articles to markdown
 - **Marp** — Markdown-based slide decks from wiki content
 - **Dataview** — Obsidian plugin for querying page metadata
 - **qmd** — Local search engine with BM25/vector hybrid search
+
+## Adaptation in this Fork (SiYuan-backed)
+
+This fork keeps every conceptual primitive of Karpathy's pattern (compile-don't-retrieve, persistent compounding artifact, ingest/query/lint as core operations) but swaps the storage and tooling layer:
+
+- **Obsidian → SiYuan.** SiYuan is itself the IDE, accessible at `http://localhost:6806` once the desktop client is running. Wiki documents are SiYuan documents inside one named notebook (`SIYUAN_NOTEBOOK_ID` + `SIYUAN_NOTEBOOK_NAME`).
+- **Filesystem markdown → block index.** Pages still serialise as markdown bodies (so export and migration stay sane), but the canonical query path is `siyuan-sisyphus search query_sql` against SiYuan's block index, projecting `custom-*` attributes out of each document's `ial` column. Page bodies are read only when the index can't answer.
+- **Dataview → `query_sql` + (optional) Database Blocks.** SQL queries against the block index handle most metadata-driven views; SiYuan 3.0+ Database Blocks give an interactive editor surface for users who want filter/sort/group inside the SiYuan client.
+- **qmd → `search fulltext`.** SiYuan ships a server-maintained BM25 fulltext index that covers the same retrieval need; no separate embedding pipeline.
+- **Web Clipper → `ingest-url`.** A skill in this fork fetches a URL, distils it, and writes the page through `siyuan-sisyphus fs write` rather than dropping a markdown file into a folder.
+- **Backlinks (Obsidian's grep-the-vault) → `search get_backlinks`.** Server-maintained, both wikilink references and plain-text mentions, queryable in O(deg) per page.
+
+Karpathy's principles ("compile, don't retrieve"; "the wiki is a programming artifact"; "links are the spine, not the decoration") still drive every skill here — only the substrate changed.
 
 ## Applications
 

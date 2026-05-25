@@ -87,7 +87,6 @@ Anything text-based:
 | Claude Code history | `claude-history-ingest` | `~/.claude/` — conversations, memories, sessions |
 | Codex CLI history | `codex-history-ingest` | `~/.codex/` — sessions, rollouts, history index |
 | Pi agent sessions | `pi-history-ingest` | `~/.pi/agent/sessions/` — tree-structured JSONL |
-| External Obsidian / SiYuan vaults | `obsidian-wiki-ingest` | A second vault, treated as a source |
 | ChatGPT exports | `data-ingest` | `conversations.json` from ChatGPT export |
 | Slack / Discord logs | `data-ingest` | Channel export JSON files |
 | Meeting transcripts | `data-ingest` | Any text transcript |
@@ -199,8 +198,9 @@ No long-running scripts, no API keys baked in. The skills are markdown files tha
 
 - **No `.obsidian/` config.** SiYuan does not have a vault config dir; nothing equivalent is created.
 - **No QMD semantic search.** SiYuan exposes `search fulltext` (BM25-style) and `search query_sql` over the block index natively; both replace QMD with no extra setup.
-- **No `graph-colorize`.** That skill operated on `<vault>/.obsidian/graph.json` color groups; SiYuan's graph view has a different, non-file-based color model. The skill exits early on this fork.
-- **`obsidian-wiki-ingest` semantics changed.** In the original, it ingested into "the obsidian-wiki project's own vault." Here, it ingests an external Obsidian or SiYuan vault as a source.
+- **`graph-colorize` re-modeled.** The original wrote `<vault>/.obsidian/graph.json` colorGroups; SiYuan has no centralized color-rules file. The fork's version writes `custom-color` (and optionally `custom-icon`) attributes onto each document via `document set-attr`; SiYuan's graph view, file tree, and backlink panel pick those up automatically.
+- **`wiki-dashboard` re-modeled.** The original wrote Obsidian Bases (`.base` YAML) and Dataview query blocks; the fork's version writes a markdown dashboard document under `/_meta/<dashboard-slug>` whose body is a snapshot of `query_sql` output, with the rebuild SQL stored in `custom-rebuild-query` so re-runs can refresh in place. For interactive views, instructions for converting to a SiYuan Database Block (3.0+) are included.
+- **Two skills retired.** `obsidian-wiki-ingest` (old fork-named alias for what `wiki-ingest` already does) and `wiki-export` (relied on `.obsidian/` and the Obsidian plugin export pipeline; SiYuan users export via the SiYuan UI's per-document or notebook-level export). Users running these skill names will see "skill not found" — pivot to `wiki-ingest` or the SiYuan UI.
 - **Frontmatter is double-written.** Body still has YAML frontmatter (for migrations / human reads). The same fields also live in `custom-*` document attributes for SQL/index queries.
 
 ## Extending

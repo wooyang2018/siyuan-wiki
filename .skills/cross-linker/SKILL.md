@@ -187,7 +187,7 @@ relationships:
     type: uses
 ```
 
-Always use wikilink form (`[[path/to/page]]`) for `target` values in the `relationships:` YAML — regardless of `SIYUAN_LINK_FORMAT`. Body content honours `SIYUAN_LINK_FORMAT`; frontmatter properties always use wikilink syntax so that downstream parsers (`wiki-export`, `wiki-status` insights) can rely on a single shape.
+Always use wikilink form (`[[path/to/page]]`) for `target` values in the `relationships:` YAML — regardless of `SIYUAN_LINK_FORMAT`. Body content honours `SIYUAN_LINK_FORMAT`; frontmatter properties always use wikilink syntax so that downstream readers (`wiki-status` insights, `wiki-query`) can rely on a single shape.
 
 Only add entries for links added in this cross-linker run — do not touch typed entries that were already present.
 

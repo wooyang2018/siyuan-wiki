@@ -100,7 +100,6 @@ Skills live in `.skills/<name>/SKILL.md`. Match the user's intent to the right s
 | "import my Copilot history" | `copilot-history-ingest` |
 | "import my Pi history" | `pi-history-ingest` |
 | "process this export" / logs, transcripts | `data-ingest` |
-| "ingest this external Obsidian/SiYuan vault" | `obsidian-wiki-ingest` (semantics: external source ingest) |
 | "what's the status" / "show the delta" | `wiki-status` |
 | "wiki insights" / "hubs" | `wiki-status` (insights mode) |
 | "what do I know about X" | `wiki-query` |
@@ -110,11 +109,15 @@ Skills live in `.skills/<name>/SKILL.md`. Match the user's intent to the right s
 | "link my pages" / "cross-reference" | `cross-linker` |
 | "fix my tags" | `tag-taxonomy` |
 | "update wiki" / "sync to wiki" | `wiki-update` |
-| "export wiki" / "graphml" / "neo4j" | `wiki-export` |
 | "save this" / "/wiki-capture" | `wiki-capture` |
 | "/wiki-research [topic]" | `wiki-research` |
-| "create a dashboard" / "vault dashboard" | `wiki-dashboard` (SiYuan: attribute view / SQL embed) |
+| "create a dashboard" / "table of all X" | `wiki-dashboard` (SQL-rendered markdown under `/_meta/`) |
 | "synthesize my wiki" / "/wiki-synthesize" | `wiki-synthesize` |
+| "color my graph" / "colorize" | `graph-colorize` |
+| "switch wiki profile" / "change notebook" | `wiki-switch` |
+| "weekly digest" / "monthly summary" | `wiki-digest` |
+| "give me a context pack for X" | `wiki-context-pack` |
+| "review staged pages" | `wiki-stage-commit` |
 | "create a new skill" | `skill-creator` |
 | "/wiki-claude\|wiki-codex\|wiki-hermes\|wiki-pi [topic]" | `wiki-agent` |
 | "/memory-bridge" / "compare tool memories" | `memory-bridge` |
