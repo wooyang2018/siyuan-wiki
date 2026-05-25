@@ -32,7 +32,12 @@ A collection of interconnected SiYuan documents organized by category. This is t
 - **`[[wikilinks]]`** in the body connecting related documents (SiYuan parses these natively and maintains the backlink index server-side).
 - **Clear provenance** — every claim traces back to a source.
 
-The wiki lives in the notebook named by `SIYUAN_NOTEBOOK_NAME` in `.env`. It is **not** a filesystem path.
+The wiki lives in the SiYuan notebook identified by **two** `.env` variables:
+
+- `SIYUAN_NOTEBOOK_ID` — the immutable notebook id (e.g. `20241205084226-rl6jd3a`). Used for `--notebook` arguments, `query_sql ... WHERE box='<id>'`, `document lookup`, `document create`, and any other "address this notebook unambiguously" call. Two notebooks can share the same name; only the id is guaranteed unique.
+- `SIYUAN_NOTEBOOK_NAME` — the human-readable notebook name (e.g. `模型代理`). Used **only** for `fs *` workspace paths (which require the name as the first segment, e.g. `/模型代理/concepts/foo`) and for human-facing log lines and error messages.
+
+Both are written by `setup.sh` after a single `notebook list --json` lookup (which also detects same-name collisions and forces the user to pick one). Skills MUST NOT derive the id from the name at runtime — read both directly from `.env`. Neither value is a filesystem path.
 
 ### Layer 3: The Schema (this skill + config)
 
@@ -196,34 +201,36 @@ Every read/write goes through one of these primitives. **No direct filesystem ac
 
 | Primitive | Purpose | siyuan-sisyphus command |
 |---|---|---|
-| `read_page(path)` → markdown | Read a document body in full (CLI auto-paginates long bodies) | `fs read --path "/<notebook>/<hpath>"` |
-| `write_page(path, md, overwrite=true)` | Whole-page write/rewrite (creates the document and any missing parents on demand; `overwrite=true` replaces existing body while preserving the document node and title) | `fs write --path "/<notebook>/<hpath>" --markdown "<md>" --overwrite` |
-| `append_block(path, md)` | Append one or more markdown blocks to an existing document | First `document lookup --notebook "<notebook>" --hpath "/<hpath>"` to get the doc id, then `block append --parent-id <docId> --data-type markdown --data "<md>"` |
-| `list_pages(category?)` → rows | Enumerate documents (id, hpath, name, ial) without reading bodies | `search query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND hpath LIKE '/<category>/%' LIMIT 500"`. To scope to a single notebook when multiple notebooks are open, first `notebook list` to find its id, then add `AND box='<notebook-id>'`. |
-| `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT ial FROM blocks WHERE type='d' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` |
-| `set_page_attrs(path, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document lookup --notebook "<notebook>" --hpath "/<hpath>"` to get the doc id, then `document set-attr --id <id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
-| `search_fulltext(query)` → hits | BM25-style full-text search across readable notebooks | `search fulltext --query "<text>"` |
-| `query_sql(sql)` → rows | Arbitrary SELECT over the SiYuan block index. Always include `LIMIT`. | `search query_sql --stmt "<sql>"` |
-| `get_backlinks(path)` → docs/blocks | Server-maintained backlink index — both wikilink references and plain-text mentions | `document lookup --notebook "<notebook>" --hpath "/<hpath>"` then `search get_backlinks --id <docId> --mode both` |
-| `read_manifest()` → dict | Read `/<notebook>/_meta/manifest`, parse fenced JSON | `fs read --path "/<notebook>/_meta/manifest"` then strip ` ```json ... ``` ` |
-| `write_manifest(dict)` | Serialize, fence, overwrite the manifest document | wrap JSON in ` ```json … ``` `; `fs write --path "/<notebook>/_meta/manifest" --markdown "<wrapped>" --overwrite` |
-| `log_event(line)` | Append one timestamped line to `/<notebook>/log` | `block append --parent-id <log-doc-id> --data-type markdown --data "- [<ts>] <line>"` (cache `<log-doc-id>` after the first `document lookup`) |
-| `update_index(md)` | Rewrite `/<notebook>/index` in full | `fs write --path "/<notebook>/index" --markdown "<md>" --overwrite` |
-| `update_hot(md)` | Rewrite `/<notebook>/hot` in full | `fs write --path "/<notebook>/hot" --markdown "<md>" --overwrite` |
-| `move_page(src, dst)` | Move a document to a new hpath (subject to Danger Drill) | `fs mv --src "/<notebook>/<src-hpath>" --dst "/<notebook>/<dst-hpath>"` (requires confirmation per CLI) |
+| `read_page(path)` → markdown | Read a document body in full (CLI auto-paginates long bodies) | `fs read --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>"` |
+| `write_page(path, md, overwrite=true)` | Whole-page write/rewrite (creates the document and any missing parents on demand; `overwrite=true` replaces existing body while preserving the document node and title) | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>" --markdown "<md>" --overwrite` |
+| `append_block(path, md)` | Append one or more markdown blocks to an existing document | First `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `block append --parent-id <docId> --data-type markdown --data "<md>"` |
+| `list_pages(category?)` → rows | Enumerate documents (id, hpath, name, ial) without reading bodies | `search query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath LIKE '/<category>/%' LIMIT 500"`. **Every `query_sql` MUST include `box='$SIYUAN_NOTEBOOK_ID'`** — without it, SiYuan's permission filter strips the entire result set if any other open notebook lacks read permission. |
+| `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` |
+| `set_page_attrs(path, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `document set-attr --id <id> --attrs-json '{"custom-title":"...","custom-tags":"a,b",...}'` |
+| `search_fulltext(query)` → hits | BM25-style full-text search across readable notebooks | `search fulltext --query "<text>"`. To restrict to the wiki notebook only, pass `--box "$SIYUAN_NOTEBOOK_ID"` if the CLI version supports it; otherwise post-filter results by `box` field. |
+| `query_sql(sql)` → rows | Arbitrary SELECT over the SiYuan block index. Always include `box='$SIYUAN_NOTEBOOK_ID'` and `LIMIT`. | `search query_sql --stmt "<sql>"` |
+| `get_backlinks(path)` → docs/blocks | Server-maintained backlink index — both wikilink references and plain-text mentions | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` then `search get_backlinks --id <docId> --mode both` |
+| `read_manifest()` → dict | Read `/<notebook>/_meta/manifest`, parse fenced JSON | `fs read --path "/$SIYUAN_NOTEBOOK_NAME/_meta/manifest"` then strip ` ```json ... ``` ` |
+| `write_manifest(dict)` | Serialize, fence, overwrite the manifest document | wrap JSON in ` ```json … ``` `; `fs write --path "/$SIYUAN_NOTEBOOK_NAME/_meta/manifest" --markdown "<wrapped>" --overwrite` |
+| `log_event(line)` | Append one timestamped line to `/<notebook>/log` | `block append --parent-id <log-doc-id> --data-type markdown --data "- [<ts>] <line>"` (cache `<log-doc-id>` after the first `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/log"`) |
+| `update_index(md)` | Rewrite `/<notebook>/index` in full | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/index" --markdown "<md>" --overwrite` |
+| `update_hot(md)` | Rewrite `/<notebook>/hot` in full | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/hot" --markdown "<md>" --overwrite` |
+| `move_page(src, dst)` | Move a document to a new hpath (subject to Danger Drill) | `fs mv --src "/$SIYUAN_NOTEBOOK_NAME/<src-hpath>" --dst "/$SIYUAN_NOTEBOOK_NAME/<dst-hpath>"` (requires confirmation per CLI) |
 | `archive_subtree(src, dst)` | Move an entire subtree under `/_archives/<timestamp>/` | `fs mv` with the subtree root |
-| `delete_page(path)` | Remove a document (requires confirmation; needs `rwd` permission) | `fs rm --path "/<notebook>/<hpath>"` — see Danger Drill below |
-| `replace_in_page(path, old, new)` | Exact string replacement inside one document body, multi-line safe | `fs replace --path "/<notebook>/<hpath>" --old "<text>" --new "<text>"` |
+| `delete_page(path)` | Remove a document (requires confirmation; needs `rwd` permission) | `fs rm --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>"` — see Danger Drill below |
+| `replace_in_page(path, old, new)` | Exact string replacement inside one document body, multi-line safe | `fs replace --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>" --old "<text>" --new "<text>"` |
 
 All commands take `--profile <name>` if `SIYUAN_PROFILE` is set. CLI output is a structured human-readable response with `Data`, `Total`, `Truncated` sections — parse the rows out of the `Data` block. `fs rm` and `fs mv` are flagged "advanced · confirmation required" by the CLI itself, so they prompt before executing.
 
 **Path shape note.** Two flavors of path coexist in `siyuan-sisyphus` and must not be mixed:
 
-- **`fs *` workspace paths** include the notebook name as the first segment: `/<notebook>/<hpath>`. Use these for `fs read`, `fs write`, `fs rm`, `fs mv`, `fs replace`.
-- **`document lookup --hpath` / `document create --path`** use **notebook-local** hpaths that start with `/` but do NOT include the notebook name; the notebook is supplied separately via `--notebook <name>`.
+- **`fs *` workspace paths** include the notebook NAME as the first segment: `/$SIYUAN_NOTEBOOK_NAME/<hpath>`. Use these for `fs read`, `fs write`, `fs rm`, `fs mv`, `fs replace`. The CLI does **not** accept the notebook id here — it errors with "No document found at /<id>".
+- **`document lookup --hpath` / `document create --path`** use **notebook-local** hpaths that start with `/` but do NOT include the notebook segment; the notebook is supplied separately via `--notebook "$SIYUAN_NOTEBOOK_ID"` (always the id, never the name — names can collide).
 - **`document lookup` storage paths** end with `.sy` (e.g. `/20240318112233-abc123.sy`) and are for advanced use — most skills should never construct these by hand.
 
 When in doubt, prefer `fs *` actions; they accept human-readable paths and hide notebook ids and storage paths.
+
+**Why both id and name?** `fs *` was designed for human-readable paths and uses the name; `document` / `search` / `notebook` actions need to disambiguate same-named notebooks and use the id. The two coexist in `siyuan-sisyphus` itself, so the wiki's `.env` mirrors that split.
 
 ## 5. Three Hard Rules
 
@@ -253,7 +260,7 @@ updated: 2024-03-15T10:30:00Z
 ---
 ```
 
-→ also call (after `document lookup --notebook "<notebook>" --hpath "/concepts/transformer-architecture"` to get the doc id):
+→ also call (after `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/concepts/transformer-architecture"` to get the doc id):
 
 ```
 document set-attr --id <doc-id> \
@@ -509,14 +516,19 @@ Reading the notebook is the dominant cost of every read-side skill. Use the chea
 
 | Need | Primitive | Relative cost |
 |---|---|---|
-| Does a page exist? What's its title/category/tags/summary? | `query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND hpath LIKE '/concepts/%' LIMIT 200"` (parses `custom-*` out of the `ial` column) | **Cheapest** |
+| Does a page exist? What's its title/category/tags/summary? | `query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath LIKE '/concepts/%' LIMIT 200"` (parses `custom-*` out of the `ial` column) | **Cheapest** |
 | Page summary preview | Same SQL, project `custom-summary` from `ial` | **Cheap** |
-| All documents matching a tag | `query_sql --stmt "SELECT id, hpath, ial FROM blocks WHERE type='d' AND ial LIKE '%custom-tags=%foo%' LIMIT 200"` | **Cheap** |
+| All documents matching a tag | `query_sql --stmt "SELECT id, hpath, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND ial LIKE '%custom-tags=%foo%' LIMIT 200"` | **Cheap** |
 | Concept-level full-text search | `search fulltext --query "..."` (BM25-style, server-side index) | **Medium** |
-| All backlinks to a page | `document lookup --notebook "<notebook>" --hpath "<hpath>"` then `search get_backlinks --id <id> --mode both` | **Medium** |
-| A specific section of a page | `fs read --path "/<notebook>/<hpath>"` then locate; CLI auto-paginates | **Medium-expensive** |
-| Whole-page content | `fs read --path "/<notebook>/<hpath>"` | **Expensive — last resort** |
+| All backlinks to a page | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "<hpath>"` then `search get_backlinks --id <id> --mode both` | **Medium** |
+| A specific section of a page | `fs read --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>"` then locate; CLI auto-paginates | **Medium-expensive** |
+| Whole-page content | `fs read --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>"` | **Expensive — last resort** |
 | Wikilink graph traversal | Walk `get_backlinks` from a known page; combine with `query_sql` for outgoing links | Case-by-case |
+
+**Two non-negotiable invariants for `query_sql`:**
+
+1. **Always include `box='$SIYUAN_NOTEBOOK_ID'`.** Without it, the SiYuan permission filter strips your entire result set if any *other* open notebook lacks read permission. Symptom: `Filtered Out Count: N, Reason: permission_filtered, Total: 0`. The fix is never "request more permissions" — it is "scope your query to the wiki notebook".
+2. **Always include `LIMIT`.** Even cheap queries can return thousands of rows on a mature wiki. Use `LIMIT 200` for index passes, `LIMIT 500` for enumeration, `LIMIT 1` for single-doc lookups.
 
 **The rule:** escalate only when the cheaper primitive can't answer the question. If you can answer from `custom-summary` alone, don't read page bodies. If `search_fulltext` returns the right snippet, don't read the whole page.
 
@@ -566,7 +578,7 @@ Every write skill reads `SIYUAN_LINK_FORMAT` from config before generating links
 
 ### Resolution order
 
-1. **Walk up from CWD** — look for a `.env` file in the current directory, then each parent, up to `$HOME`. Stop at the first `.env` that contains `SIYUAN_NOTEBOOK_NAME`.
+1. **Walk up from CWD** — look for a `.env` file in the current directory, then each parent, up to `$HOME`. Stop at the first `.env` that contains `SIYUAN_NOTEBOOK_ID`.
 2. **Global config** — if no local `.env` found, read `~/.siyuan-wiki/config`.
 3. **Prompt setup** — if neither exists, tell the user: "No config found. Run `wiki-setup` to initialize your wiki."
 
@@ -574,7 +586,7 @@ Every write skill reads `SIYUAN_LINK_FORMAT` from config before generating links
 find_config() {
   dir="$PWD"
   while [[ "$dir" != "$HOME" && "$dir" != "/" ]]; do
-    [[ -f "$dir/.env" ]] && grep -q "SIYUAN_NOTEBOOK_NAME" "$dir/.env" && { echo "$dir/.env"; return; }
+    [[ -f "$dir/.env" ]] && grep -q "SIYUAN_NOTEBOOK_ID" "$dir/.env" && { echo "$dir/.env"; return; }
     dir="$(dirname "$dir")"
   done
   [[ -f "$HOME/.siyuan-wiki/config" ]] && { echo "$HOME/.siyuan-wiki/config"; return; }
@@ -582,37 +594,45 @@ find_config() {
 }
 ```
 
+After loading the config, both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` must be set. Skills MUST NOT derive one from the other (a `notebook list` lookup at runtime would defeat the point of pinning the id in `.env` and reintroduce the same-name collision risk).
+
 ### Preflight (mandatory for write-class skills)
 
 After resolving config, every write-class skill (anything that calls `fs write`, `block append`, `document set-attr`, `fs mv`, `fs rm`) MUST run preflight unless `SIYUAN_PRECHECK=false`:
 
 ```
 siyuan-sisyphus --version
-siyuan-sisyphus notebook list
+siyuan-sisyphus notebook get-permissions --notebook "$SIYUAN_NOTEBOOK_ID"
 ```
 
-Both must succeed and the resolved `SIYUAN_NOTEBOOK_NAME` must appear in the notebook list. On failure, halt and point the user at the `siyuan-sisyphus` CLI's `init` / `config` commands (`siyuan-sisyphus init`, `siyuan-sisyphus config list`). **Do not silently fall back to filesystem writes** — that would create files outside the notebook.
+The version check confirms the CLI is reachable. The permissions check confirms (a) the notebook id still exists and (b) the permission level is `rwd` for write-class skills (or any of `r`/`rw`/`rwd` for read-only skills like `wiki-query` and `wiki-status`).
+
+On failure, halt and point the user at the `siyuan-sisyphus` CLI's `init` / `config` commands (`siyuan-sisyphus init`, `siyuan-sisyphus config list`). **Do not silently fall back to filesystem writes** — that would create files outside the notebook.
+
+**Read-class skills** (`wiki-query`, `wiki-status` non-insights mode, `wiki-context-pack`, `memory-bridge`) MAY skip preflight when `SIYUAN_PRECHECK=false` and still execute reads — but they MUST add `WHERE box='$SIYUAN_NOTEBOOK_ID'` to every `query_sql` (see §13).
 
 ### Notebook-scoped state
 
-Skills that write runtime state (e.g. `daily-update`) must scope that state to the resolved notebook, not to a global path:
+Skills that write runtime state (e.g. `daily-update`) must scope that state to the resolved notebook id:
 
 ```
-NOTEBOOK_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null | cut -c1-8 || md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" | cut -c1-8)
-STATE_DIR="$HOME/.siyuan-wiki/state/$NOTEBOOK_ID"
+STATE_DIR="$HOME/.siyuan-wiki/state/$SIYUAN_NOTEBOOK_ID"
 ```
+
+The notebook id is already a stable, collision-free key — no md5 derivation needed.
 
 ### Standard "Before You Start" block
 
 Every skill's setup section should read:
 
-> **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_NAME` and any tool-specific path overrides. Then run `siyuan-sisyphus --version` and `notebook list`; halt on failure.
+> **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up from CWD for `.env`, fall back to `~/.siyuan-wiki/config`, else prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and any tool-specific path overrides. Then run `siyuan-sisyphus --version` and `notebook get-permissions --notebook "$SIYUAN_NOTEBOOK_ID"`; halt on failure.
 
 ## 17. Environment Variables
 
-The wiki is configured through environment variables (see `.env.example`). The only required variable is the notebook name — everything else has sensible defaults.
+The wiki is configured through environment variables (see `.env.example`). The two required variables are the notebook id and name; everything else has sensible defaults.
 
-- `SIYUAN_NOTEBOOK_NAME` — Where the wiki lives **(required, notebook NAME, not path)**
+- `SIYUAN_NOTEBOOK_ID` — **(required)** Notebook id (e.g. `20241205084226-rl6jd3a`). Used for `--notebook` arguments, `query_sql ... WHERE box='<id>'`, `document lookup`, `document create`, `notebook get-permissions`. Immutable; survives notebook rename.
+- `SIYUAN_NOTEBOOK_NAME` — **(required)** Notebook name (e.g. `模型代理`). Used for `fs *` workspace paths (which require the name as the first segment, e.g. `/模型代理/index`) and human-facing log lines / error messages. May change if the user renames the notebook in SiYuan UI; `setup.sh` warns about staleness on every run.
 - `SIYUAN_SOURCES_DIR` — Filesystem source directories with documents to ingest
 - `SIYUAN_CATEGORIES` — Comma-separated list of category subtrees
 - `SIYUAN_MAX_PAGES_PER_INGEST` — Max pages updated per ingest (default 15)

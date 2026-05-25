@@ -28,13 +28,14 @@ This project is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki
 cp .env.example .env
 ```
 
-Open `.env` and set `SIYUAN_NOTEBOOK_NAME` to a SiYuan notebook **name** (not a filesystem path):
+Open `.env` and set `SIYUAN_NOTEBOOK_NAME` to a SiYuan notebook **name** (not a filesystem path). You can leave `SIYUAN_NOTEBOOK_ID` empty for now — `setup.sh` will fill it in by looking up the name against `siyuan-sisyphus notebook list --json`.
 
 ```
+SIYUAN_NOTEBOOK_ID=
 SIYUAN_NOTEBOOK_NAME=my-knowledge-base
 ```
 
-That's the only required config. If the notebook does not yet exist, `wiki-setup` will offer to create it.
+If the notebook does not yet exist, `wiki-setup` (run from inside an agent) will offer to create it and capture the id afterwards. If two of your notebooks share the same name, `setup.sh` will surface the ids and ask you to pick one.
 
 ### 2. Run setup.sh
 
@@ -44,9 +45,11 @@ bash setup.sh
 
 It will:
 
-- Run a preflight (`siyuan-sisyphus --version` + `notebook list`) and fail loudly if the CLI isn't ready.
+- Run a preflight (`siyuan-sisyphus --version` + `notebook list --json`) and fail loudly if the CLI isn't ready.
 - Prompt for the notebook name if `.env` doesn't have one.
-- Write `~/.siyuan-wiki/config` so skills work from any project.
+- Resolve the name to a notebook id, detect duplicates, and write both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` back to `.env`.
+- Run `notebook get-permissions` against the resolved id and report the access level (`r` / `rw` / `rwd`) so you know which skills will run.
+- Write `~/.siyuan-wiki/config` (id + name + repo path) so skills work from any project.
 - Symlink `.skills/*` into every supported agent's discovery path.
 - Bootstrap `.hermes.md` → `AGENTS.md`.
 

@@ -30,7 +30,7 @@ bash setup.sh
 
 `setup.sh` runs the SiYuan preflight, asks for your notebook name, writes the config to `~/.siyuan-wiki/config`, symlinks skills into all your agents, and installs `wiki-update` globally so you can use it from any project.
 
-`SIYUAN_NOTEBOOK_NAME` is the **name of a SiYuan notebook**, not a filesystem path. Use `siyuan-sisyphus notebook list --json` to see available notebooks. If the notebook does not exist yet, `wiki-setup` will offer to create it.
+`SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` together identify the wiki notebook. The id is immutable and disambiguates same-named notebooks; the name only feeds `fs *` workspace paths and human-readable output. `setup.sh` discovers both via `siyuan-sisyphus notebook list --json` after asking you for the name. If the notebook does not exist yet, `wiki-setup` will offer to create it.
 
 Open the project in your agent and say **"set up my wiki"**. That's it.
 
