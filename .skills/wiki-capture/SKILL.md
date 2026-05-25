@@ -212,7 +212,7 @@ Every page-write throughout this skill uses the **two-call pattern** documented 
 # 1. Whole-page write (parent doc must exist; fs write does NOT auto-create missing parents)
 siyuan-sisyphus fs write \
   --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
-  --markdown "<full body including --- YAML --- frontmatter and the markdown content>" \
+  --markdown "<body only — no YAML frontmatter, no leading # H1; SiYuan auto-generates both from the document name and writes them as block-level metadata. See llm-wiki §13 calibration notes 5+6.>" \
   --overwrite
 
 # 2. Look up the doc id, mirror frontmatter into custom-* attrs
