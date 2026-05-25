@@ -134,45 +134,122 @@ else
   echo "✅  .env already exists"
 fi
 
-# ── Step 1b: ~/.siyuan-wiki/config ─────────────────────────
+# ── Step 1b: ~/.siyuan-wiki/config + notebook id resolution ────────
+# Resolve SIYUAN_NOTEBOOK_NAME → SIYUAN_NOTEBOOK_ID by parsing the
+# `notebook list --json` output. Two notebooks can share a name; if so,
+# we surface the collision and ask the user to pick one. The id is
+# what every CLI command other than `fs *` uses; the name only feeds
+# `fs *` workspace paths.
 GLOBAL_CONFIG_DIR="$HOME/.siyuan-wiki"
 GLOBAL_CONFIG="$GLOBAL_CONFIG_DIR/config"
 mkdir -p "$GLOBAL_CONFIG_DIR"
 
-# Read notebook name from .env if it's already set
+# Read existing values from .env
 NOTEBOOK_NAME=""
+NOTEBOOK_ID=""
 if [ -f "$SCRIPT_DIR/.env" ]; then
-  # Strip quotes if present
-  NOTEBOOK_NAME=$(grep -E '^SIYUAN_NOTEBOOK_NAME=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | sed 's/^"//;s/"$//')
+  NOTEBOOK_NAME=$(grep -E '^SIYUAN_NOTEBOOK_NAME=' "$SCRIPT_DIR/.env" | head -1 | cut -d'=' -f2- | sed 's/^"//;s/"$//')
+  NOTEBOOK_ID=$(grep -E '^SIYUAN_NOTEBOOK_ID=' "$SCRIPT_DIR/.env" | head -1 | cut -d'=' -f2- | sed 's/^"//;s/"$//')
 fi
 
-# If notebook name is empty or placeholder, ask the user
+# Prompt for the name if missing or placeholder
 if [ -z "$NOTEBOOK_NAME" ] || [ "$NOTEBOOK_NAME" = "/path/to/your/vault" ] || [ "$NOTEBOOK_NAME" = "your-notebook-name" ]; then
   echo ""
-  echo "  Available notebooks (from siyuan-sisyphus notebook list):"
-  echo "$NB_LIST" | sed 's/^/    /' | head -30
+  echo "  Available notebooks (id · name):"
+  echo "$NB_LIST" | python3 -c 'import sys,json
+try:
+    d = json.load(sys.stdin)
+    for n in d:
+        marker = " (closed)" if n.get("closed") else ""
+        nid = n.get("id", "?")
+        nname = n.get("name", "?")
+        print("    " + nid + " · " + nname + marker)
+except Exception as e:
+    print("    <parse failed: " + str(e) + ">")
+' 2>&1 | head -30
   echo ""
-  read -p "  Which SiYuan notebook should host the wiki? (name, not path): " NOTEBOOK_NAME || true
-  if [ -n "$NOTEBOOK_NAME" ]; then
-    # Escape for sed: '/' and '"' and '&'
-    ESCAPED_NAME=$(printf '%s\n' "$NOTEBOOK_NAME" | sed -e 's/[\/&]/\\&/g' -e 's/"/\\"/g')
-    sed -i.bak "s|^SIYUAN_NOTEBOOK_NAME=.*|SIYUAN_NOTEBOOK_NAME=\"$ESCAPED_NAME\"|" "$SCRIPT_DIR/.env"
-    rm -f "$SCRIPT_DIR/.env.bak"
-  fi
+  read -p "  Which SiYuan notebook should host the wiki? (name): " NOTEBOOK_NAME || true
+  NOTEBOOK_ID=""  # force re-resolution below
 fi
 
-# Verify the notebook exists. If not, offer to let wiki-setup create it later.
+# Resolve id from name (always; we don't trust a stale id in .env if name changed)
 if [ -n "$NOTEBOOK_NAME" ]; then
-  if echo "$NB_LIST" | grep -q "\"name\":\\s*\"$NOTEBOOK_NAME\""; then
-    echo "✅  Notebook '$NOTEBOOK_NAME' exists"
+  RESOLVED=$(echo "$NB_LIST" | NB_NAME="$NOTEBOOK_NAME" python3 -c 'import sys,json,os
+try:
+    d = json.load(sys.stdin)
+    target = os.environ["NB_NAME"]
+    matches = [n for n in d if n.get("name") == target]
+    if not matches:
+        print("NOT_FOUND")
+    elif len(matches) > 1:
+        print("DUPLICATE")
+        for n in matches:
+            print("  " + n.get("id", "?") + "  closed=" + str(n.get("closed", False)))
+    else:
+        print("OK " + matches[0].get("id", ""))
+except Exception as e:
+    print("PARSE_ERROR " + str(e))
+' 2>&1)
+
+  case "$(echo "$RESOLVED" | head -1)" in
+    OK*)
+      NOTEBOOK_ID=$(echo "$RESOLVED" | head -1 | cut -d' ' -f2)
+      echo "✅  Notebook '$NOTEBOOK_NAME' → id $NOTEBOOK_ID"
+      ;;
+    NOT_FOUND)
+      NOTEBOOK_ID=""
+      echo "⚠️   Notebook '$NOTEBOOK_NAME' not found in the current notebook list."
+      echo "    Run 'wiki-setup' inside an agent — it will create the notebook for you,"
+      echo "    re-run this setup.sh afterwards to capture the new id."
+      ;;
+    DUPLICATE)
+      echo "❌  Multiple notebooks share the name '$NOTEBOOK_NAME':"
+      echo "$RESOLVED" | tail -n +2
+      echo ""
+      echo "    Pick the id you want and paste it below; setup.sh writes it to .env"
+      echo "    so subsequent runs are unambiguous. Rename one of the duplicates in"
+      echo "    SiYuan UI if you want to avoid this in the future."
+      read -p "  Notebook id to use: " NOTEBOOK_ID || true
+      ;;
+    *)
+      echo "❌  Could not parse 'notebook list --json' output: $RESOLVED"
+      exit 1
+      ;;
+  esac
+
+  # Persist both into .env
+  ESCAPED_NAME=$(printf '%s\n' "$NOTEBOOK_NAME" | sed -e 's/[\/&]/\\&/g' -e 's/"/\\"/g')
+  ESCAPED_ID=$(printf '%s\n' "$NOTEBOOK_ID" | sed -e 's/[\/&]/\\&/g' -e 's/"/\\"/g')
+  if grep -qE '^SIYUAN_NOTEBOOK_NAME=' "$SCRIPT_DIR/.env"; then
+    sed -i.bak "s|^SIYUAN_NOTEBOOK_NAME=.*|SIYUAN_NOTEBOOK_NAME=\"$ESCAPED_NAME\"|" "$SCRIPT_DIR/.env"
   else
-    echo "⚠️   Notebook '$NOTEBOOK_NAME' not found in the current notebook list."
-    echo "    Run 'wiki-setup' inside an agent — it will create the notebook for you."
+    echo "SIYUAN_NOTEBOOK_NAME=\"$ESCAPED_NAME\"" >> "$SCRIPT_DIR/.env"
+  fi
+  if grep -qE '^SIYUAN_NOTEBOOK_ID=' "$SCRIPT_DIR/.env"; then
+    sed -i.bak "s|^SIYUAN_NOTEBOOK_ID=.*|SIYUAN_NOTEBOOK_ID=\"$ESCAPED_ID\"|" "$SCRIPT_DIR/.env"
+  else
+    echo "SIYUAN_NOTEBOOK_ID=\"$ESCAPED_ID\"" >> "$SCRIPT_DIR/.env"
+  fi
+  rm -f "$SCRIPT_DIR/.env.bak"
+
+  # Permission check (non-fatal warning here; write-class skills will error)
+  if [ -n "$NOTEBOOK_ID" ]; then
+    PERM_OUT=$(siyuan-sisyphus notebook get-permissions --notebook "$NOTEBOOK_ID" 2>&1 || true)
+    PERM=$(echo "$PERM_OUT" | grep -E '^\s*Permission:' | head -1 | awk '{print $NF}')
+    if [ -n "$PERM" ]; then
+      case "$PERM" in
+        rwd) echo "✅  Notebook permission: $PERM (write-class skills enabled)";;
+        rw)  echo "⚠️   Notebook permission: $PERM (no delete; write-class skills using fs rm/fs mv will halt)";;
+        r)   echo "⚠️   Notebook permission: $PERM (read-only; only wiki-query / wiki-status will work)";;
+        *)   echo "⚠️   Notebook permission: $PERM (unrecognized)";;
+      esac
+    fi
   fi
 fi
 
-# Write global config
+# Write global config (both id and name; SIYUAN_WIKI_REPO points back here)
 cat > "$GLOBAL_CONFIG" <<EOF
+SIYUAN_NOTEBOOK_ID="$NOTEBOOK_ID"
 SIYUAN_NOTEBOOK_NAME="$NOTEBOOK_NAME"
 SIYUAN_WIKI_REPO="$SCRIPT_DIR"
 EOF
@@ -232,7 +309,8 @@ echo "────────────────────────�
 echo " Setup complete!"
 echo ""
 echo " Backend:         SiYuan (via siyuan-sisyphus)"
-echo " Notebook:        ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
+echo " Notebook id:     ${NOTEBOOK_ID:-<unset — re-run after notebook is created>}"
+echo " Notebook name:   ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
 echo " Skills found:    $SKILL_COUNT"
 echo " Agents ready:    Claude Code, Cursor, Windsurf, Gemini CLI, Antigravity,"
 echo "                  Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid,"
