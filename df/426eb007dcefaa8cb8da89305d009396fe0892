@@ -1,0 +1,47 @@
+.skills/wiki-research/SKILL.md
+  ai_agent 197,210-211,213
+.skills/wiki-dashboard/SKILL.md
+  ai_agent 230-231,233
+.skills/ingest-url/SKILL.md
+  ai_agent 264,277-278,280
+.gitignore
+  ai_agent 7-11
+.skills/cross-linker/SKILL.md
+  ai_agent 194,197,199,229,231
+.skills/data-ingest/SKILL.md
+  ai_agent 154,167-168,170
+.skills/llm-wiki/SKILL.md
+  ai_agent 31,119,209,247,266-267,539-554,617
+.skills/wiki-dedup/SKILL.md
+  ai_agent 279,292-293,295
+.skills/wiki-setup/SKILL.md
+  ai_agent 229,231
+.skills/wiki-stage-commit/SKILL.md
+  ai_agent 146,170
+.skills/wiki-status/SKILL.md
+  ai_agent 134,137,139,141-142,144-146,148-149,151-152,234,236,240
+.skills/wiki-synthesize/SKILL.md
+  ai_agent 38,158,171-172,174
+.skills/wiki-update/SKILL.md
+  ai_agent 168,261,275
+.skills/graph-colorize/SKILL.md
+  ai_agent 9,17,23,142,147,149
+.skills/wiki-ingest/SKILL.md
+  ai_agent 225,261,390
+.skills/wiki-capture/SKILL.md
+  ai_agent 209,222-223,225
+.skills/wiki-lint/SKILL.md
+  ai_agent 90,92,96,109,175,209,224,294,341,465,478,506,590
+SETUP.md
+  ai_agent 191,201
+.skills/wiki-agent/SKILL.md
+  ai_agent 285,298-299,301
+AGENTS.md
+  ai_agent 16,30,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "df426eb007dcefaa8cb8da89305d009396fe0892",
+  "prompts": {}
+}
