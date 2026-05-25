@@ -16,7 +16,6 @@
 #        - .cursor/skills/        (Cursor)
 #        - .windsurf/skills/      (Windsurf)
 #        - .agents/skills/        (AGENTS.md-aware agents, generic)
-#        - .kiro/skills/          (Kiro IDE/CLI)
 #      Global:
 #        - ~/.claude/skills/      (Claude Code, portable skills only)
 #        - ~/.gemini/skills/      (Gemini CLI)
@@ -26,7 +25,6 @@
 #        - ~/.copilot/skills/     (GitHub Copilot CLI)
 #        - ~/.trae/skills/        (Trae)
 #        - ~/.trae-cn/skills/     (Trae CN)
-#        - ~/.kiro/skills/        (Kiro CLI)
 #        - ~/.agents/skills/      (OpenCode, Aider, Factory Droid, generic)
 #   6. Bootstraps AGENTS.md aliases (CLAUDE.md, GEMINI.md, .hermes.md)
 #   7. Prints a summary of what's ready
@@ -276,8 +274,6 @@ AGENT_DIRS=(
   ".cursor/skills"
   ".windsurf/skills"
   ".agents/skills"
-  ".pi/skills"         # Pi coding agent
-  ".kiro/skills"        # Kiro IDE/CLI (paired with .kiro/steering/siyuan-wiki.md)
 )
 
 for agent_dir in "${AGENT_DIRS[@]}"; do
@@ -290,15 +286,12 @@ install_skills "$HOME/.claude/skills" "~/.claude/skills/ (wiki-update, wiki-quer
 
 # Steps 3b–3j: Install all skills for every supported agent.
 install_skills "$HOME/.gemini/skills"             "~/.gemini/skills/ (Gemini CLI)"
-install_skills "$HOME/.gemini/antigravity/skills" "~/.gemini/antigravity/skills/ (Antigravity, legacy)"
 install_skills "$HOME/.codex/skills"              "~/.codex/skills/"
 install_skills "$HOME/.hermes/skills"             "~/.hermes/skills/ (Hermes)"
 install_skills "$HOME/.openclaw/skills"           "~/.openclaw/skills/ (OpenClaw managed)"
 install_skills "$HOME/.copilot/skills"            "~/.copilot/skills/ (GitHub Copilot CLI)"
 install_skills "$HOME/.trae/skills"               "~/.trae/skills/ (Trae)"
 install_skills "$HOME/.trae-cn/skills"            "~/.trae-cn/skills/ (Trae CN)"
-install_skills "$HOME/.kiro/skills"               "~/.kiro/skills/ (Kiro CLI)"
-install_skills "$HOME/.pi/agent/skills"           "~/.pi/agent/skills/ (Pi)"
 install_skills "$HOME/.agents/skills"             "~/.agents/skills/ (OpenCode, Aider, Droid, generic)"
 
 # ── Step 4: Summary ──────────────────────────────────────────
@@ -312,21 +305,17 @@ echo " Backend:         SiYuan (via siyuan-sisyphus)"
 echo " Notebook id:     ${NOTEBOOK_ID:-<unset — re-run after notebook is created>}"
 echo " Notebook name:   ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
 echo " Skills found:    $SKILL_COUNT"
-echo " Agents ready:    Claude Code, Cursor, Windsurf, Gemini CLI, Antigravity,"
+echo " Agents ready:    Claude Code, Cursor, Windsurf, Gemini CLI,"
 echo "                  Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid,"
-echo "                  Trae, Trae CN, Kiro, Pi, GitHub Copilot (CLI + VS Code Chat)"
+echo "                  Trae, Trae CN, GitHub Copilot CLI"
 echo ""
 echo " Bootstrap files:"
 echo "   CLAUDE.md                            → Claude Code"
-echo "   GEMINI.md                            → Gemini / Antigravity"
-echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae, Hermes, Pi"
+echo "   GEMINI.md                            → Gemini CLI"
+echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae, Hermes"
 echo "   .hermes.md                           → Hermes (symlink → AGENTS.md)"
 echo "   .cursor/rules/siyuan-wiki.mdc        → Cursor (alwaysApply)"
 echo "   .windsurf/rules/siyuan-wiki.md       → Windsurf (always-on)"
-echo "   .kiro/steering/siyuan-wiki.md        → Kiro (inclusion: always)"
-echo "   .agent/rules/siyuan-wiki.md          → Google Antigravity (alwaysApply)"
-echo "   .agent/workflows/siyuan-wiki.md      → Google Antigravity (slash commands)"
-echo "   .github/copilot-instructions.md      → GitHub Copilot (VS Code Chat)"
 echo ""
 echo " Next steps:"
 echo "   1. Open this project in your agent"

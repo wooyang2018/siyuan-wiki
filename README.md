@@ -48,18 +48,14 @@ Works with **any AI coding agent** that can read files and shell out to a CLI �
 | **[Windsurf](https://windsurf.com)** | `.windsurf/rules/siyuan-wiki.md` | `.windsurf/skills/` | ✅ via Cascade |
 | **[Codex (OpenAI)](https://openai.com/codex)** | `AGENTS.md` | `~/.codex/skills/` | `$wiki-ingest` (Codex uses `$`) |
 | **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** | `GEMINI.md` | `~/.gemini/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
-| **[Google Antigravity](https://antigravity.google)** | `.agent/rules/` + `.agent/workflows/` | `.agents/skills/` | ✅ via workflows registry |
-| **[Kiro IDE/CLI](https://kiro.dev)** | `.kiro/steering/siyuan-wiki.md` | `.kiro/skills/` + `~/.kiro/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
 | **[Hermes](https://hermes-agent.nousresearch.com)** | `.hermes.md` | `~/.hermes/skills/` | ✅ `/wiki-history-ingest hermes`, etc. |
 | **[OpenClaw](https://openclaw.ai)** | `AGENTS.md` | `~/.openclaw/skills/` + `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-history-ingest openclaw`, etc. |
 | **[OpenCode](https://opencode.ai)** | `AGENTS.md` | `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[Aider](https://aider.chat)** | `AGENTS.md` | `~/.agents/skills/` | Describe intent in chat |
 | **[Factory Droid](https://factory.ai)** | `AGENTS.md` | `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[Trae](https://trae.ai)** / **Trae CN** | `AGENTS.md` | `~/.trae/skills/` / `~/.trae-cn/skills/` | ✅ via Agent tool |
-| **GitHub Copilot (VS Code)** | `.github/copilot-instructions.md` | — | Describe intent in chat |
 | **GitHub Copilot (CLI)** | — | `~/.copilot/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[Kilocode](https://kilo.ai/)** | `AGENTS.md` / `CLAUDE.md` | `.agents/skills/` + `.claude/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
-| **[Pi](https://pi.dev)** | `AGENTS.md` | `.pi/skills/` + `~/.pi/agent/skills/` | ✅ `/wiki-ingest`, `/wiki-history-ingest pi`, etc. |
 
 > Each agent has its own convention for discovering skills. `setup.sh` symlinks the canonical `.skills/` directory into each agent's expected location. You write skills once, every agent can use them.
 
@@ -196,17 +192,11 @@ siyuan-wiki/
 ├── .hermes.md                        # Bootstrap → Hermes (symlink → AGENTS.md)
 ├── .cursor/rules/siyuan-wiki.mdc     # Always-on → Cursor (alwaysApply: true)
 ├── .windsurf/rules/siyuan-wiki.md    # Always-on → Windsurf
-├── .kiro/steering/siyuan-wiki.md     # Always-on → Kiro (inclusion: always)
-├── .agent/rules/siyuan-wiki.md       # Always-on → Google Antigravity
-├── .agent/workflows/siyuan-wiki.md   # Slash-command registry → Google Antigravity
-├── .github/copilot-instructions.md   # Always-on → GitHub Copilot (VS Code Chat)
 │
 ├── .claude/skills/   → symlinks to .skills/*  (created by setup.sh)
 ├── .cursor/skills/   → symlinks to .skills/*  (created by setup.sh)
 ├── .windsurf/skills/ → symlinks to .skills/*  (created by setup.sh)
 ├── .agents/skills/   → symlinks to .skills/*  (created by setup.sh)
-├── .pi/skills/       → symlinks to .skills/*  (created by setup.sh)
-├── .kiro/skills/     → symlinks to .skills/*  (created by setup.sh)
 │
 ├── ~/.claude/skills/              → portable skills (wiki-update, wiki-query)
 ├── ~/.gemini/skills/              → global symlinks — Gemini CLI
@@ -216,8 +206,6 @@ siyuan-wiki/
 ├── ~/.copilot/skills/             → global symlinks — GitHub Copilot CLI
 ├── ~/.trae/skills/                → global symlinks — Trae
 ├── ~/.trae-cn/skills/             → global symlinks — Trae CN
-├── ~/.kiro/skills/                → global symlinks — Kiro CLI
-├── ~/.pi/agent/skills/            → global symlinks — Pi
 ├── ~/.agents/skills/              → global symlinks — OpenCode, Aider, Droid, generic
 │
 ├── setup.sh                          # One-command agent setup (with SiYuan preflight)
@@ -237,18 +225,15 @@ When you run `bash setup.sh`, it:
 2. Writes a config to `~/.siyuan-wiki/config` with your notebook name and the repo location. This is how the skills know where to read and write.
 3. Symlinks `wiki-update` and `wiki-query` into `~/.claude/skills/` so they're available everywhere in Claude Code.
 4. Symlinks all skills into every agent's global discovery path:
-   - `~/.gemini/skills/` — Gemini CLI (canonical)
-   - `~/.gemini/antigravity/skills/` — Google Antigravity (legacy)
+   - `~/.gemini/skills/` — Gemini CLI
    - `~/.codex/skills/` — Codex
    - `~/.hermes/skills/` — Hermes
    - `~/.openclaw/skills/` — OpenClaw (managed)
    - `~/.copilot/skills/` — GitHub Copilot CLI
    - `~/.trae/skills/` + `~/.trae-cn/skills/` — Trae / Trae CN
-   - `~/.kiro/skills/` — Kiro CLI
-   - `~/.pi/agent/skills/` — Pi
    - `~/.agents/skills/` — OpenCode, Aider, Factory Droid, and other AGENTS.md-aware agents
 
-After that, you're in some project, say `~/projects/my-cool-app`, working with Claude or Pi. Two commands:
+After that, you're in some project, say `~/projects/my-cool-app`, working with Claude. Two commands:
 
 ```bash
 # You're working on some project
