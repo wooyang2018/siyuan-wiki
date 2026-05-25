@@ -1,0 +1,41 @@
+.skills/llm-wiki/SKILL.md
+  s_481c5d99297242::t_01702ce85358bf 632,634-635
+  s_481c5d99297242::t_50a00c1b4c28cc 263
+  s_481c5d99297242::t_44251f42b73432 581,589,597-598,605,608-612,616,619,622-623,628
+  h_cf037dcb817b82 204-218,220-221
+  s_481c5d99297242::t_1de6fb0aafdd13 35-40
+  s_481c5d99297242::t_839743807fd77c 519,521,523-525,528-531
+  s_481c5d99297242::t_ce8206d6ccabd9 227-228,233
+AGENTS.md
+  s_481c5d99297242::t_7ab5d96a4fddb9 34,40,44-49,55,58,60
+  s_481c5d99297242::t_c25769885db87d 13-14,16,18,23-24
+  s_481c5d99297242::t_01ae75aa4b95e0 30
+  s_481c5d99297242::t_4d78380014106d 134,137-138,144-147
+SETUP.md
+  s_481c5d99297242::t_1e6ceaf06838b1 31,34,38,48,50-52
+README.md
+  s_481c5d99297242::t_4a294d8fe9266f 33
+.env.example
+  s_481c5d99297242::t_62a6e5b37a9d48 13-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "147faab67b64cbdc791a1a70fa530cdab1231455",
+  "prompts": {},
+  "humans": {
+    "h_cf037dcb817b82": {
+      "author": "weyoungli <weyoungli@tencent.com>"
+    }
+  },
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
