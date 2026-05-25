@@ -1,0 +1,33 @@
+.skills/wiki-dedup/SKILL.md
+  s_481c5d99297242::t_7681c02415f459 272
+README.md
+  s_481c5d99297242::t_fde0a6d883e71e 162,164-166,168,170,173,175
+.skills/cross-linker/SKILL.md
+  s_481c5d99297242::t_bd51e550ac5b49 190
+.skills/llm-wiki/SKILL.md
+  s_481c5d99297242::t_02da295a25b9f9 410
+SETUP.md
+  s_481c5d99297242::t_2dfea104fde561 201-203
+AGENTS.md
+  s_481c5d99297242::t_90cff033cb7142 114,116-120
+.agent/rules/siyuan-wiki.md
+  s_481c5d99297242::t_10d90bf45d4763 1-60
+.skills/llm-wiki/references/karpathy-pattern.md
+  s_481c5d99297242::t_f0dbf05210d10a 23,31-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "30ebd1ebe9aca85c3115f31e02c810f71e3d3433",
+  "prompts": {},
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
