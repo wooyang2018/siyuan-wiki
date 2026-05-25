@@ -1,0 +1,57 @@
+.cursor/skills/wiki-context-pack
+  ai_agent 1
+.agents/skills/wiki-context-pack
+  ai_agent 1
+.claude/skills/wiki-context-pack
+  ai_agent 1
+.cursor/skills/wiki-dedup
+  ai_agent 1
+.windsurf/skills/wiki-dedup
+  ai_agent 1
+.agents/skills/wiki-dedup
+  ai_agent 1
+.claude/skills/wiki-dedup
+  ai_agent 1
+.windsurf/skills/wiki-context-pack
+  ai_agent 1
+.claude/skills/wiki-stage-commit
+  ai_agent 1
+.cursor/skills/wiki-stage-commit
+  ai_agent 1
+.kiro/skills/wiki-context-pack
+  ai_agent 1
+.kiro/skills/wiki-dedup
+  ai_agent 1
+.kiro/skills/wiki-stage-commit
+  ai_agent 1
+.agents/skills/wiki-stage-commit
+  ai_agent 1
+setup.sh
+  s_481c5d99297242::t_b7ab8d77d2ffbc 164-166,168
+  s_481c5d99297242::t_200f771e70f8d5 187,189,191
+  h_cf037dcb817b82 137-142,147,149,151-152,155,158-163,167,169,171-172,175,177-186,188,190,192-229,231-246,250,252
+  s_481c5d99297242::t_d107ddaea4b3f1 312-313
+.windsurf/skills/wiki-stage-commit
+  ai_agent 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "441edaa91b2b55d829587898416715d6e77cd012",
+  "prompts": {},
+  "humans": {
+    "h_cf037dcb817b82": {
+      "author": "weyoungli <weyoungli@tencent.com>"
+    }
+  },
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
