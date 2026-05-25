@@ -1,7 +1,7 @@
 ---
 name: hermes-history-ingest
 description: >
-  Ingest Hermes agent history into the Obsidian wiki. Use this skill when the user wants to mine
+  Ingest Hermes agent history into the SiYuan-backed wiki. Use this skill when the user wants to mine
   their past Hermes sessions for knowledge, import their ~/.hermes folder, extract insights from
   previous Hermes conversations, or says things like "process my Hermes history", "add my Hermes
   memories to the wiki", "ingest ~/.hermes", or "what have I worked on in Hermes". Also triggers
@@ -10,21 +10,29 @@ description: >
 
 # Hermes History Ingest — Conversation & Memory Mining
 
-You are extracting knowledge from the user's Hermes agent history and distilling it into the Obsidian wiki. Hermes stores both free-form memories and structured session transcripts — focus on durable knowledge, not operational telemetry.
+You are extracting knowledge from the user's Hermes agent history and distilling it into the SiYuan-backed wiki. Hermes stores both free-form memories and structured session transcripts — focus on durable knowledge, not operational telemetry.
 
 This skill can be invoked directly or via the `wiki-history-ingest` router (`/wiki-history-ingest hermes`).
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `HERMES_HISTORY_PATH` (defaults to `~/.hermes`)
-2. Read `.manifest.json` at the vault root to check what has already been ingested
-3. Read `index.md` at the vault root to understand what the wiki already contains
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `HERMES_HISTORY_PATH` (defaults to `~/.hermes`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest to check what's already been ingested:
+
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"
+   ```
+
+   Strip the ` ```json … ``` ` fence and parse. If the document doesn't exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` via `fs read` to know what the wiki already contains.
+
 
 ## Ingest Modes
 
 ### Append Mode (default)
 
-Check `.manifest.json` for each source file. Only process:
+Check `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` for each source file. Only process:
 
 - Files not in the manifest (new memory files, new session logs)
 - Files whose modification time is newer than `ingested_at` in the manifest
@@ -62,7 +70,7 @@ Skip `.hub/` internals (audit/quarantine state) and the `skills/` directory (sou
 
 ## Step 1: Survey and Compute Delta
 
-Scan `HERMES_HISTORY_PATH` and compare against `.manifest.json`:
+Scan `HERMES_HISTORY_PATH` and compare against `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`:
 
 - `~/.hermes/memories/`
 - `~/.hermes/sessions/**/` (if present)
@@ -155,7 +163,7 @@ For each impacted project, create/update `projects/<name>/<name>.md`.
 
 ## Step 6: Update Manifest, Log, and Index
 
-### Update `.manifest.json`
+### Update `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`
 
 For each processed source file:
 
@@ -179,15 +187,55 @@ Add/update a top-level summary block:
 }
 ```
 
+**How to apply these updates with `siyuan-sisyphus`:**
+
+```
+# 1. Read current manifest body
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# 2. Strip the ```json … ``` fence, parse JSON, mutate the entries above, re-serialize, re-wrap.
+# 3. Write the merged manifest back (whole-page rewrite — block update truncates multi-line markdown):
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --overwrite \
+  --markdown "<rebuilt-body>"
+```
+
+Hold the manifest write until pages, index, log, and hot have all written successfully — that way a mid-write crash doesn't leave the manifest claiming pages that aren't actually there.
+
 ### Update special files
 
-Update `index.md` and `log.md`:
+Update `/<SIYUAN_NOTEBOOK_NAME>/index` and `/<SIYUAN_NOTEBOOK_NAME>/log`:
 
 ```
 - [TIMESTAMP] HERMES_HISTORY_INGEST memories=N sessions=M pages_updated=X pages_created=Y mode=append|full
 ```
 
-**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 42 Hermes memories and 7 sessions; dominant themes: reasoning strategies, tool use patterns." Keep the last 3 operations. Update `updated` timestamp.
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 42 Hermes memories and 7 sessions; dominant themes: reasoning strategies, tool use patterns." Keep the last 3 operations. Update `updated` timestamp.
+
+**How to apply with `siyuan-sisyphus`:**
+
+```
+# Append one timestamped line to /log via the cached log doc id
+# (look it up once: document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"
+#  and cache the id back to manifest._meta.cached_doc_ids).
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "<the line above>"
+
+# Rewrite /index from scratch using a fresh registry query (cheap on small notebooks):
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+# … render the rows into the index body, then:
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+
+# Rewrite /hot in full (read → mutate Recent Activity / Active Threads → write):
+siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "<rebuilt-hot>"
+```
 
 ## Privacy and Compliance
 
@@ -199,38 +247,3 @@ Update `index.md` and `log.md`:
 ## Reference
 
 See `references/hermes-data-format.md` for field-level notes and extraction guidance.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`

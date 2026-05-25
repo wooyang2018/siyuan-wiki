@@ -1,7 +1,7 @@
 ---
 name: pi-history-ingest
 description: >
-  Ingest Pi coding agent session history into the Obsidian wiki. Use this skill when the user wants to mine
+  Ingest Pi coding agent session history into the SiYuan-backed wiki. Use this skill when the user wants to mine
   their past Pi sessions for knowledge, import their ~/.pi/agent/sessions folder, extract insights from
   previous coding sessions, or says things like "process my Pi history", "add my Pi sessions to the wiki",
   "ingest ~/.pi", or "what have I worked on in Pi". Also triggers when the user mentions Pi sessions,
@@ -10,21 +10,29 @@ description: >
 
 # Pi History Ingest — Session Mining
 
-You are extracting knowledge from the user's Pi coding agent sessions and distilling it into the Obsidian wiki. Pi sessions are stored as structured JSONL with a tree layout — your job is to follow the active branch, extract durable knowledge, and compile it.
+You are extracting knowledge from the user's Pi coding agent sessions and distilling it into the SiYuan-backed wiki. Pi sessions are stored as structured JSONL with a tree layout — your job is to follow the active branch, extract durable knowledge, and compile it.
 
 This skill can be invoked directly or via the `wiki-history-ingest` router (`/wiki-history-ingest pi`).
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `PI_HISTORY_PATH` (defaults to `~/.pi/agent/sessions`)
-2. Read `.manifest.json` at the vault root to check what has already been ingested
-3. Read `index.md` at the vault root to understand what the wiki already contains
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `PI_HISTORY_PATH` (defaults to `~/.pi/agent/sessions`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest to check what's already been ingested:
+
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"
+   ```
+
+   Strip the ` ```json … ``` ` fence and parse. If the document doesn't exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` via `fs read` to know what the wiki already contains.
+
 
 ## Ingest Modes
 
 ### Append Mode (default)
 
-Check `.manifest.json` for each source file. Only process:
+Check `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` for each source file. Only process:
 
 - Files not in the manifest (new sessions)
 - Files whose modification time is newer than `ingested_at` in the manifest
@@ -88,7 +96,7 @@ Skip `model_change`, `thinking_level_change`, `custom` (extension state), and `l
 
 ## Step 1: Survey and Compute Delta
 
-Scan `PI_HISTORY_PATH` and compare against `.manifest.json`:
+Scan `PI_HISTORY_PATH` and compare against `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`:
 
 ```bash
 # List all session files
@@ -103,7 +111,7 @@ Build an inventory. For each session file, record:
 - `cwd` — decoded from parent directory name (`--<path>--` → `/path`)
 - `session_name` — from the latest `session_info` entry (if any)
 - `modified_at` — file mtime
-- `already_ingested` — presence in `.manifest.json`
+- `already_ingested` — presence in `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`
 
 Classify each file:
 - **New** — not in manifest
@@ -199,7 +207,7 @@ For each impacted project, create/update `projects/<name>/<name>.md`.
 
 ## Step 5: Update Manifest, Log, and Index
 
-### Update `.manifest.json`
+### Update `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`
 
 For each processed source file:
 
@@ -223,15 +231,55 @@ Add/update a top-level summary block:
 }
 ```
 
+**How to apply these updates with `siyuan-sisyphus`:**
+
+```
+# 1. Read current manifest body
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# 2. Strip the ```json … ``` fence, parse JSON, mutate the entries above, re-serialize, re-wrap.
+# 3. Write the merged manifest back (whole-page rewrite — block update truncates multi-line markdown):
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --overwrite \
+  --markdown "<rebuilt-body>"
+```
+
+Hold the manifest write until pages, index, log, and hot have all written successfully — that way a mid-write crash doesn't leave the manifest claiming pages that aren't actually there.
+
 ### Update special files
 
-Update `index.md` and `log.md`:
+Update `/<SIYUAN_NOTEBOOK_NAME>/index` and `/<SIYUAN_NOTEBOOK_NAME>/log`:
 
 ```
 - [TIMESTAMP] PI_HISTORY_INGEST sessions=N pages_updated=X pages_created=Y mode=append|full
 ```
 
-**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 12 Pi sessions across 3 projects; surfaced patterns in CLI tooling and API design." Keep the last 3 operations. Update `updated` timestamp.
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 12 Pi sessions across 3 projects; surfaced patterns in CLI tooling and API design." Keep the last 3 operations. Update `updated` timestamp.
+
+**How to apply with `siyuan-sisyphus`:**
+
+```
+# Append one timestamped line to /log via the cached log doc id
+# (look it up once: document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"
+#  and cache the id back to manifest._meta.cached_doc_ids).
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "<the line above>"
+
+# Rewrite /index from scratch using a fresh registry query (cheap on small notebooks):
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+# … render the rows into the index body, then:
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+
+# Rewrite /hot in full (read → mutate Recent Activity / Active Threads → write):
+siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "<rebuilt-hot>"
+```
 
 ## Privacy and Compliance
 
@@ -243,38 +291,3 @@ Update `index.md` and `log.md`:
 ## Reference
 
 See `references/pi-data-format.md` for field-level parsing notes and extraction guidance.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`

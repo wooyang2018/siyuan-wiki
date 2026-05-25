@@ -1,9 +1,9 @@
 ---
 name: copilot-history-ingest
 description: >
-  Ingest GitHub Copilot CLI session history into an Obsidian wiki as distilled knowledge pages. Use this skill
+  Ingest GitHub Copilot CLI session history into an SiYuan-backed wiki as distilled knowledge pages. Use this skill
   when the user wants to capture their Copilot CLI sessions into a personal wiki — extracting architecture
-  decisions, debug notes, and patterns into searchable Obsidian pages. Triggers on phrases like "ingest my
+  decisions, debug notes, and patterns into searchable SiYuan documents. Triggers on phrases like "ingest my
   copilot sessions into obsidian", "add my copilot history to my wiki", "pull my copilot session history into
   the vault", "capture what I've learned from copilot into obsidian", "just the new sessions since last time",
   or "mine patterns across my copilot sessions". Also triggers when the user mentions session-store.db,
@@ -13,21 +13,29 @@ description: >
 
 # Copilot History Ingest — Conversation Mining
 
-You are extracting knowledge from the user's past GitHub Copilot CLI conversations and distilling it into the Obsidian wiki. Conversations are rich but messy — your job is to find the signal and compile it.
+You are extracting knowledge from the user's past GitHub Copilot CLI conversations and distilling it into the SiYuan-backed wiki. Conversations are rich but messy — your job is to find the signal and compile it.
 
 This skill can be invoked directly or via the `wiki-history-ingest` router (`/wiki-history-ingest copilot`).
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`, `COPILOT_HISTORY_PATH` (defaults to `~/.copilot/session-state`), and `COPILOT_VSCODE_STORAGE_PATH` (VS Code `workspaceStorage`; platform-specific — ask the user if absent)
-2. Read `.manifest.json` at the vault root to check what's already been ingested
-3. Read `index.md` at the vault root to know what the wiki already contains
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `COPILOT_HISTORY_PATH` (defaults to `~/.copilot/session-state`), and `COPILOT_VSCODE_STORAGE_PATH` (VS Code `workspaceStorage`; platform-specific — ask the user if absent).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest to check what's already been ingested:
+
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"
+   ```
+
+   Strip the ` ```json … ``` ` fence and parse. If the document doesn't exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` via `fs read` to know what the wiki already contains.
+
 
 ## Ingest Modes
 
 ### Append Mode (default)
 
-Check `.manifest.json` for each source file (events JSONL, transcript JSONL, checkpoint, session-store DB). Only process:
+Check `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` for each source file (events JSONL, transcript JSONL, checkpoint, session-store DB). Only process:
 
 - Sessions not in the manifest (new sessions)
 - Sessions whose `updated_at` is newer than their `ingested_at` in the manifest
@@ -92,7 +100,7 @@ VS Code extension data, keyed by workspace hash. The path is platform-specific a
 ### Key data sources ranked by value:
 
 1. **Checkpoints** (`session-store.db` `checkpoints` table + per-session `checkpoints/*.json`) — Pre-distilled summaries with `overview`, `work_done`, `technical_details`, `important_files`, `next_steps`. Gold.
-2. **Session summaries** (`session-store.db` `sessions.summary` + `index.md`) — One-paragraph synopsis per session.
+2. **Session summaries** (`session-store.db` `sessions.summary` + `/<SIYUAN_NOTEBOOK_NAME>/index`) — One-paragraph synopsis per session.
 3. **Turns** (`session-store.db` `turns` table + `events.jsonl` / transcript JSONL) — Full conversation. Rich but verbose.
 4. **Memory artifacts** (`memory-tool/memories/<id>/plan.md` etc.) — Pre-written plans and structured notes the user saved explicitly. Worth importing verbatim (or lightly summarised).
 5. **File access patterns** (`session_files` table + `tool.execution_*` events) — Which files the agent repeatedly touched — reveals high-value project files.
@@ -101,7 +109,7 @@ VS Code extension data, keyed by workspace hash. The path is platform-specific a
 
 ## Step 1: Survey and Compute Delta
 
-Scan all three data locations and compare against `.manifest.json`:
+Scan all three data locations and compare against `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`:
 
 ```bash
 # --- Source 1: per-session directories ---
@@ -156,7 +164,7 @@ ORDER BY s.updated_at DESC, c.checkpoint_number ASC;
 
 Each checkpoint file has: `title`, `overview`, `history`, `work_done`, `technical_details`, `important_files`, `next_steps`.
 
-Read `index.md` (if present) as a session-level summary — it's typically written at session end and is already concise.
+Read `/<SIYUAN_NOTEBOOK_NAME>/index` (if present) as a session-level summary — it's typically written at session end and is already concise.
 
 ### What to extract:
 
@@ -245,7 +253,7 @@ Don't create one wiki page per session. Instead:
 
 ## Step 5: Distill into Wiki Pages
 
-Each Copilot project maps to a project directory in the vault. Derive the project name from `cwd` or `repository`:
+Each Copilot project maps to a project directory in the notebook. Derive the project name from `cwd` or `repository`:
 
 ```
 C:\Users\name\git\my-project   → my-project
@@ -265,7 +273,7 @@ Prefer `repository` (e.g., `owner/repo`) from `session-store.db` over raw `cwd` 
 | A tool/service used                 | `entities/` (global)        | `entities/vercel-functions.md`                       |
 | Patterns across many sessions       | `synthesis/` (global)       | `synthesis/common-debugging-patterns.md`             |
 
-For each project with content, create or update the project overview page at `projects/<name>/<name>.md` — **named after the project, not `_project.md`**. Obsidian's graph view uses the filename as the node label, so `_project.md` makes every project show up as `_project` in the graph. Naming it `<name>.md` gives each project a distinct, readable node name.
+For each project with content, create or update the project overview page at `projects/<name>/<name>.md` — **named after the project, not `_project.md`**. SiYuan's graph view uses the document name as the node label, so an underscored `_project` makes every project show up as the same anonymous node. Naming it `<name>` (matching the project slug) gives each project a distinct, readable node name. SiYuan documents have no `.md` extension at the markdown layer — write hpaths like `/projects/my-project/my-project` without a suffix.
 
 **Important:** Distill the _knowledge_, not the conversation. Don't write "In a session on March 15, the user asked about X." Write the knowledge itself, with the session as a source attribution.
 
@@ -289,7 +297,7 @@ Leave `lifecycle` unchanged on update.
 
 ## Step 6: Update Manifest, Journal, and Special Files
 
-### Update `.manifest.json`
+### Update `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`
 
 For each session processed, add/update its entry with:
 
@@ -315,15 +323,55 @@ Also update the `projects` section of the manifest:
 }
 ```
 
+**How to apply these updates with `siyuan-sisyphus`:**
+
+```
+# 1. Read current manifest body
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# 2. Strip the ```json … ``` fence, parse JSON, mutate the entries above, re-serialize, re-wrap.
+# 3. Write the merged manifest back (whole-page rewrite — block update truncates multi-line markdown):
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --overwrite \
+  --markdown "<rebuilt-body>"
+```
+
+Hold the manifest write until pages, index, log, and hot have all written successfully — that way a mid-write crash doesn't leave the manifest claiming pages that aren't actually there.
+
 ### Create journal entry + update special files
 
-Update `index.md` and `log.md` per the standard process:
+Update `/<SIYUAN_NOTEBOOK_NAME>/index` and `/<SIYUAN_NOTEBOOK_NAME>/log` per the standard process:
 
 ```
 - [TIMESTAMP] COPILOT_HISTORY_INGEST projects=N sessions=M checkpoints=C pages_updated=X pages_created=Y mode=append|full
 ```
 
-**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 5 Copilot sessions across 2 projects; surfaced patterns in API design and testing strategy." Keep the last 3 operations. Update **Active Threads** if any ongoing project is now better understood. Update `updated` timestamp.
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 5 Copilot sessions across 2 projects; surfaced patterns in API design and testing strategy." Keep the last 3 operations. Update **Active Threads** if any ongoing project is now better understood. Update `updated` timestamp.
+
+**How to apply with `siyuan-sisyphus`:**
+
+```
+# Append one timestamped line to /log via the cached log doc id
+# (look it up once: document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"
+#  and cache the id back to manifest._meta.cached_doc_ids).
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "<the line above>"
+
+# Rewrite /index from scratch using a fresh registry query (cheap on small notebooks):
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+# … render the rows into the index body, then:
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+
+# Rewrite /hot in full (read → mutate Recent Activity / Active Threads → write):
+siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "<rebuilt-hot>"
+```
 
 ## Privacy
 
@@ -336,38 +384,3 @@ Update `index.md` and `log.md` per the standard process:
 ## Reference
 
 See `references/copilot-data-format.md` for detailed data structure documentation.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`

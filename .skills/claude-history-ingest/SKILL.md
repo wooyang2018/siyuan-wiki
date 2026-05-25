@@ -1,7 +1,7 @@
 ---
 name: claude-history-ingest
 description: >
-  Ingest Claude Code conversation history into the Obsidian wiki. Use this skill when the user wants to mine
+  Ingest Claude Code conversation history into the SiYuan-backed wiki. Use this skill when the user wants to mine
   their past Claude conversations for knowledge, import their ~/.claude folder, extract insights from
   previous coding sessions, or says things like "process my Claude history", "add my conversations to the wiki",
   "what have I discussed with Claude before". Also triggers when the user mentions their .claude folder,
@@ -10,21 +10,29 @@ description: >
 
 # Claude History Ingest — Conversation Mining
 
-You are extracting knowledge from the user's past Claude Code conversations and distilling it into the Obsidian wiki. Conversations are rich but messy — your job is to find the signal and compile it.
+You are extracting knowledge from the user's past Claude Code conversations and distilling it into the SiYuan-backed wiki. Conversations are rich but messy — your job is to find the signal and compile it.
 
 This skill can be invoked directly or via the `wiki-history-ingest` router (`/wiki-history-ingest claude`).
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME` and `CLAUDE_HISTORY_PATH` (defaults to `~/.claude`)
-2. Read `.manifest.json` at the vault root to check what's already been ingested
-3. Read `index.md` at the vault root to know what the wiki already contains
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), and `CLAUDE_HISTORY_PATH` (defaults to `~/.claude`).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest to check what's already been ingested:
+
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"
+   ```
+
+   Strip the ` ```json … ``` ` fence and parse. If the document doesn't exist, prompt the user to run `wiki-setup` first.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/index` via `fs read` to know what the wiki already contains.
+
 
 ## Ingest Modes
 
 ### Append Mode (default)
 
-Check `.manifest.json` for each source file (conversation JSONL, memory file). Only process:
+Check `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` for each source file (conversation JSONL, memory file). Only process:
 
 - Files not in the manifest (new conversations, new memory files, new projects)
 - Files whose modification time is newer than their `ingested_at` in the manifest
@@ -106,7 +114,7 @@ find ~/Library/Application\ Support/Claude/local-agent-mode-sessions -name "*.js
 
 ## Step 1: Survey and Compute Delta
 
-Scan both data locations and compare against `.manifest.json`:
+Scan both data locations and compare against `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`:
 
 ```bash
 # --- Source 1: CLI sessions (~/.claude) ---
@@ -252,7 +260,7 @@ Don't create one wiki page per conversation. Instead:
 
 ## Step 5: Distill into Wiki Pages
 
-Each Claude project maps to a project directory in the vault. The project directory name from `~/.claude/projects/` encodes the original path — decode it to get a clean project name:
+Each Claude project maps to a project directory in the notebook. The project directory name from `~/.claude/projects/` encodes the original path — decode it to get a clean project name:
 
 ```
 -Users/Documents/projects/my-Project   → myproject
@@ -270,7 +278,7 @@ Each Claude project maps to a project directory in the vault. The project direct
 | A tool/service used                | `entities/` (global)        | `entities/vercel-functions.md`                      |
 | Patterns across many conversations | `synthesis/` (global)       | `synthesis/common-debugging-patterns.md`            |
 
-For each project with content, create or update the project overview page at `projects/<name>/<name>.md` — **named after the project, not `_project.md`**. Obsidian's graph view uses the filename as the node label, so `_project.md` makes every project show up as `_project` in the graph. Naming it `<name>.md` gives each project a distinct, readable node name.
+For each project with content, create or update the project overview page at `projects/<name>/<name>.md` — **named after the project, not `_project.md`**. SiYuan's graph view uses the document name as the node label, so an underscored `_project` makes every project show up as the same anonymous node. Naming it `<name>` (matching the project slug) gives each project a distinct, readable node name. SiYuan documents have no `.md` extension at the markdown layer — write hpaths like `/projects/my-project/my-project` without a suffix.
 
 **Important:** Distill the _knowledge_, not the conversation. Don't write "In a conversation on March 15, the user asked about X." Write the knowledge itself, with the conversation as a source attribution.
 
@@ -293,7 +301,7 @@ On update, leave `lifecycle` and `lifecycle_changed` unchanged — only a human 
 
 ## Step 6: Update Manifest, Journal, and Special Files
 
-### Update `.manifest.json`
+### Update `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`
 
 For each source file processed, add/update its entry with:
 
@@ -319,15 +327,55 @@ Also update the `projects` section of the manifest:
 }
 ```
 
+**How to apply these updates with `siyuan-sisyphus`:**
+
+```
+# 1. Read current manifest body
+MANIFEST=$(siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest")
+# 2. Strip the ```json … ``` fence, parse JSON, mutate the entries above, re-serialize, re-wrap.
+# 3. Write the merged manifest back (whole-page rewrite — block update truncates multi-line markdown):
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --overwrite \
+  --markdown "<rebuilt-body>"
+```
+
+Hold the manifest write until pages, index, log, and hot have all written successfully — that way a mid-write crash doesn't leave the manifest claiming pages that aren't actually there.
+
 ### Create journal entry + update special files
 
-Update `index.md` and `log.md` per the standard process:
+Update `/<SIYUAN_NOTEBOOK_NAME>/index` and `/<SIYUAN_NOTEBOOK_NAME>/log` per the standard process:
 
 ```
 - [TIMESTAMP] CLAUDE_HISTORY_INGEST projects=N conversations=M desktop_sessions=D audit_logs=A pages_updated=X pages_created=Y mode=append|full
 ```
 
-**`hot.md`** — Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 5 Claude conversations across 2 projects; surfaced patterns in API design and testing strategy." Keep the last 3 operations. Update **Active Threads** if any ongoing project is now better understood. Update `updated` timestamp.
+**`/<SIYUAN_NOTEBOOK_NAME>/hot`** — Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Update **Recent Activity** with a one-line summary — e.g. "Ingested 5 Claude conversations across 2 projects; surfaced patterns in API design and testing strategy." Keep the last 3 operations. Update **Active Threads** if any ongoing project is now better understood. Update `updated` timestamp.
+
+**How to apply with `siyuan-sisyphus`:**
+
+```
+# Append one timestamped line to /log via the cached log doc id
+# (look it up once: document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"
+#  and cache the id back to manifest._meta.cached_doc_ids).
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "<the line above>"
+
+# Rewrite /index from scratch using a fresh registry query (cheap on small notebooks):
+siyuan-sisyphus search query_sql --stmt "
+  SELECT id, hpath, name, ial FROM blocks
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  LIMIT 500
+"
+# … render the rows into the index body, then:
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+
+# Rewrite /hot in full (read → mutate Recent Activity / Active Threads → write):
+siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/hot"
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "<rebuilt-hot>"
+```
 
 ## Privacy
 
@@ -339,38 +387,3 @@ Update `index.md` and `log.md` per the standard process:
 ## Reference
 
 See `references/claude-data-format.md` for more details on the data structures.
-
-## QMD Refresh After Vault Writes
-
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`
