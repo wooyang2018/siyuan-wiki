@@ -1,0 +1,48 @@
+.skills/wiki-research/SKILL.md
+  ai_agent 200
+.skills/data-ingest/SKILL.md
+  ai_agent 157
+.skills/wiki-agent/SKILL.md
+  ai_agent 288
+.skills/ingest-url/SKILL.md
+  ai_agent 267
+.skills/wiki-update/SKILL.md
+  s_481c5d99297242::t_6c2d4ab2e64fde 197
+.skills/wiki-capture/SKILL.md
+  ai_agent 212
+.skills/wiki-dedup/SKILL.md
+  ai_agent 282
+.skills/wiki-setup/SKILL.md
+  s_b2ba1d49d02a06::t_89fa5006258645 80-88,92,96-98,101-105,108
+.skills/llm-wiki/SKILL.md
+  s_481c5d99297242::t_2b1c5ecf4dab57 196
+  s_481c5d99297242::t_4fc428a94b90db 205
+.skills/wiki-synthesize/SKILL.md
+  ai_agent 161
+AGENTS.md
+  s_481c5d99297242::t_a676e2e7620d89 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "60f927b3892c42072553435ce236e5610d5bff8d",
+  "prompts": {},
+  "sessions": {
+    "s_481c5d99297242": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba968f8468884b6f9bbf4360eac887e6",
+        "model": "claude-opus-4.7-1m"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    },
+    "s_b2ba1d49d02a06": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "266c1c40-0f61-46aa-8892-d9ee28ea6f58",
+        "model": "claude-4.6-opus"
+      },
+      "human_author": "weyoungli <weyoungli@tencent.com>"
+    }
+  }
+}
