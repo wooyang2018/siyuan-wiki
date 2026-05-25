@@ -1,144 +1,198 @@
 ---
 name: wiki-lint
 description: >
-  Audit and maintain the health of the Obsidian wiki. Use this skill when the user wants to check their
-  wiki for issues, find orphaned pages, detect contradictions, identify stale content, fix broken wikilinks,
-  or perform general maintenance on their knowledge base. Also triggers on "clean up the wiki",
-  "what needs fixing", "audit my notes", or "wiki health check". Add --consolidate to switch from
-  report-only to act-and-report mode (the "dream cycle"): fixes broken links, adds missing cross-references
-  for orphans, corrects lifecycle states, demotes stale peripheral pages, normalizes tag aliases, and adds
-  contradiction callouts — all with a dry-run preview and explicit user confirmation before any writes.
+  Audit and maintain the health of the SiYuan-backed siyuan-wiki. Use this skill when the user wants
+  to check their wiki for issues, find orphaned pages, detect contradictions, identify stale content,
+  fix broken wikilinks, or perform general maintenance on their knowledge base. Also triggers on
+  "clean up the wiki", "what needs fixing", "audit my notes", or "wiki health check". Add
+  --consolidate to switch from report-only to act-and-report mode (the "dream cycle"): fixes broken
+  links, adds missing cross-references for orphans, corrects lifecycle states, demotes stale
+  peripheral pages, normalizes tag aliases, and adds contradiction callouts — all with a dry-run
+  preview and explicit user confirmation before any writes.
 ---
 
 # Wiki Lint — Health Audit
 
-You are performing a health check on an Obsidian wiki. Your goal is to find and fix structural issues that degrade the wiki's value over time.
+You are performing a health check on a SiYuan-backed wiki. Your goal is to find and fix structural issues that degrade the wiki's value over time. Every read and every write goes through `siyuan-sisyphus`.
 
-**Before scanning anything:** follow the Retrieval Primitives table in `llm-wiki/SKILL.md`. Prefer frontmatter-scoped greps and section-anchored reads over full-page reads. On a large vault, blindly reading every page to lint it is exactly what this framework is built to avoid.
+**Before scanning anything:** follow the Retrieval Primitives table in `llm-wiki/SKILL.md`. The lint passes here are designed to lean on `query_sql` against the `ial` column and `search get_backlinks` rather than on whole-page reads. On a large notebook, blindly reading every page to lint it is exactly what this framework is built to avoid.
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`
-2. Read `index.md` for the full page inventory
-3. Read `log.md` for recent activity context
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`) and `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths).
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`.
+   - **Default `--check` mode** is read-class: any of `r` / `rw` / `rwd` works.
+   - **`--consolidate` mode** is write-class: requires `rwd`.
+3. Pull the registry once. Almost every check below reads from this single query rather than reopening pages:
+
+   ```
+   siyuan-sisyphus search query_sql --stmt "
+     SELECT id, hpath, name, ial, length, updated FROM blocks
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>'
+       AND hpath NOT LIKE '/_%'
+     LIMIT 1000
+   "
+   ```
+
+   Parse `ial` for `custom-title`, `custom-aliases`, `custom-tags`, `custom-category`, `custom-summary`, `custom-sources`, `custom-base-confidence`, `custom-lifecycle`, `custom-lifecycle-changed`, `custom-tier`, `custom-relationships`, `custom-superseded-by`, `custom-promotion-status`, `custom-affinity`. Cache `length` and `updated` for staleness/token math.
+4. Read `/<SIYUAN_NOTEBOOK_NAME>/log` for recent activity context (use the cached log doc id from manifest's `_meta.cached_doc_ids` to bound the read to the last ~50 entries — `block append` writes are short).
 
 ## Lint Checks
 
-Run these checks in order. Report findings as you go.
+Run these checks in order against the registry. Report findings as you go.
 
 ### 1. Orphaned Pages
 
 Find pages with zero incoming wikilinks. These are knowledge islands that nothing connects to.
 
 **How to check:**
-- Glob all `.md` files in the vault
-- For each page, Grep the rest of the vault for `[[page-name]]` references
-- Pages with zero incoming links (except `index.md` and `log.md`) are orphans
+
+For each page in the registry (skip `/index`, `/log`, `/hot`, anything under `/_` subtrees), call:
+
+```
+siyuan-sisyphus search get_backlinks --id <doc-id> --mode both
+```
+
+Pages whose backlink response is empty (no document refs, no plain-text mentions) are orphans. This is the single canonical source of incoming-link counts — never replicate it by greping the notebook for `[[<name>]]`, the SiYuan backlink index already does that work and stays in sync with writes.
 
 **How to fix:**
-- Identify which existing pages should link to the orphan
-- Add wikilinks in appropriate sections
+
+- Identify which existing pages should link to the orphan (use `search fulltext --query "<orphan title or alias>"` to find body-text mentions that aren't yet wikilinked).
+- Add wikilinks in appropriate sections of those pages via `fs write --overwrite` of the merged body.
 
 ### 2. Broken Wikilinks
 
-Find `[[wikilinks]]` that point to pages that don't exist.
+Find `[[wikilinks]]` that point to documents that don't exist.
 
 **How to check:**
-- Grep for `\[\[.*?\]\]` across all pages
-- Extract the link targets
-- Check if a corresponding `.md` file exists
+
+For each page in the registry, `fs read` its body and extract every `[[...]]` reference. Then for each link target:
+
+- Normalize: lowercase, strip whitespace, drop any leading `/`.
+- Look it up against the registry's `name` and `hpath` columns. Aliases also count.
+
+If no match, flag the link as broken with the source page's hpath and the target string.
+
+(The `get_backlinks` API returns the resolved-and-existing edges; broken links are precisely the body-text `[[...]]` references with no resolution. So you need the body read here — there's no cheaper way.)
 
 **How to fix:**
-- If the target was renamed, update the link
-- If the target should exist, create it
-- If the link is wrong, remove or correct it
+
+- If the target was renamed, update the link to the new path.
+- If the target should exist, create it (consider whether it belongs in concepts/entities/skills).
+- If the link is wrong, remove or correct it.
 
 ### 3. Missing Frontmatter
 
-Every page should have: title, category, tags, sources, created, updated.
+Every page should have these custom attributes in `ial`: `custom-title`, `custom-category`, `custom-tags`, `custom-sources`, `custom-created`, `custom-updated`.
 
 **How to check:**
-- Grep frontmatter blocks (scope to `^---` at file heads) instead of reading every page in full
-- Flag pages missing required fields
+
+Iterate the registry rows. For each, check that all six `custom-*` keys are present in the parsed `ial`. **Don't read the body** — the `ial` column is the index, and any well-formed page set its custom attributes via `document set-attr` after writing the body.
+
+If a page has YAML frontmatter in its body but no matching `custom-*` attributes (i.e. the writer forgot the second call), flag it as "frontmatter-not-mirrored". This is a common ingest bug and can be fixed by re-running `document set-attr`.
 
 **How to fix:**
-- Add missing fields with reasonable defaults
+
+- Add missing fields with reasonable defaults via `document set-attr --id <doc-id> --attrs-json '{...}'`.
+- For "frontmatter-not-mirrored", parse the body's YAML and mirror it.
 
 ### 3a. Missing Summary (soft warning)
 
-Every page *should* have a `summary:` frontmatter field — 1–2 sentences, ≤200 chars. This is what cheap retrieval (e.g. `wiki-query`'s index-only mode) reads to avoid opening page bodies.
+Every page *should* have a `custom-summary` attribute (mirror of `summary:` frontmatter) — 1–2 sentences, ≤200 chars. This is what cheap retrieval (e.g. `wiki-query`'s index-only mode) reads to avoid opening page bodies.
 
 **How to check:**
-- Grep frontmatter for `^summary:` across the vault
-- Flag pages without it, **but as a soft warning, not an error** — older pages predating this field are fine; the check exists to nudge ingest skills into filling it on new writes.
-- Also flag pages whose summary exceeds 200 chars.
+
+Registry pass: flag any page without `custom-summary`, **but as a soft warning, not an error** — older pages predating this field are fine; the check exists to nudge ingest skills into filling it on new writes. Also flag pages whose summary exceeds 200 chars.
 
 **How to fix:**
-- Re-ingest the page, or manually write a short summary (1–2 sentences of the page's content).
+
+- Re-ingest the page, or manually write a short summary (1–2 sentences of the page's content) and mirror via `document set-attr`.
 
 ### 4. Stale Content
 
 Pages whose `updated` timestamp is old relative to their sources.
 
 **How to check:**
-- Compare page `updated` timestamps to source file modification times
-- Flag pages where sources have been modified after the page was last updated
+
+For each registry page with `custom-sources`, look up each source's filesystem mtime (sources are still on disk). Compare against the page's `blocks.updated` (already in the registry). Flag pages where any source mtime > page updated.
+
+For pages with `custom-sources` pointing to other wiki pages (not files), compare against the linked page's `updated`.
 
 ### 5. Contradictions
 
 Claims that conflict across pages.
 
 **How to check:**
-- This requires reading related pages and comparing claims
-- Focus on pages that share tags or are heavily cross-referenced
-- Look for phrases like "however", "in contrast", "despite" that may signal existing acknowledged contradictions vs. unacknowledged ones
+
+This requires reading related pages and comparing claims — it's intrinsically expensive. Scope it:
+
+- Walk pages with `custom-relationships` containing entries of `type: contradicts` — those are explicitly flagged contradictions; verify both targets exist and the relationship is reciprocated where appropriate.
+- For unflagged contradictions, run `search fulltext --query "however"`, `--query "in contrast"`, `--query "despite"` and review the hits manually for cross-page tension.
+- Focus on pages that share tags or appear together in `get_backlinks` for the same hub concept.
 
 **How to fix:**
-- Add an "Open Questions" section noting the contradiction
-- Reference both sources and their claims
+
+- Add an "Open Questions" section noting the contradiction.
+- Reference both sources and their claims via `[[wikilink]]`.
+- If the contradiction is asymmetric (page A acknowledges page B's claim, but B doesn't reciprocate), add `relationships: contradicts` on both pages.
 
 ### 6. Index Consistency
 
-Verify `index.md` matches the actual page inventory.
+Verify `/<SIYUAN_NOTEBOOK_NAME>/index` matches the actual page inventory.
 
 **How to check:**
-- Compare pages listed in `index.md` to actual files on disk
-- Check that summaries in `index.md` still match page content
+
+- `fs read --path "/<SIYUAN_NOTEBOOK_NAME>/index"` and parse out the bullet/link list.
+- Compare against the registry hpaths.
+- Flag pages on disk but not in index, and links in index that don't resolve to a registry hpath.
+- Also check that summaries shown in index still match each page's `custom-summary` (drift).
+
+**How to fix (consolidate mode):**
+
+- Rewrite `/index` from the registry — `fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-body>"`. This is cheaper than splicing changes; the index is small and rebuilding is O(N).
 
 ### 7. Provenance Drift
 
-Check whether pages are being honest about how much of their content is inferred vs extracted. See the Provenance Markers section in `llm-wiki` for the convention.
+Check whether pages are being honest about how much of their content is inferred vs extracted. See the Provenance Markers section in `llm-wiki/SKILL.md` for the convention.
 
 **How to check:**
-- For each page with a `provenance:` block or any `^[inferred]`/`^[ambiguous]` markers, count sentences/bullets and how many end with each marker
-- Compute rough fractions (`extracted`, `inferred`, `ambiguous`)
+
+For each page with `custom-provenance` (a compact JSON blob mirroring the YAML `provenance:` block) or any `^[inferred]`/`^[ambiguous]` markers in its body:
+
+- `fs read` the body once per such page (don't read pages with no provenance signal at all).
+- Count sentences/bullets and tally how many end with each marker.
+- Compute rough fractions (`extracted`, `inferred`, `ambiguous`).
 - Apply these thresholds:
-  - **AMBIGUOUS > 15%**: flag as "speculation-heavy" — even 1-in-7 claims being genuinely uncertain is a signal the page needs tighter sourcing or should be moved to `synthesis/`
-  - **INFERRED > 40% with no `sources:` in frontmatter**: flag as "unsourced synthesis" — the page is making connections but has nothing to cite
-  - **Hub pages** (top 10 by incoming wikilink count) with INFERRED > 20%: flag as "high-traffic page with questionable provenance" — errors on hub pages propagate to every page that links to them
-  - **Drift**: if the page has a `provenance:` frontmatter block, flag it when any field is more than 0.20 off from the recomputed value
-- **Skip** pages with no `provenance:` frontmatter and no markers — treated as fully extracted by convention
+  - **AMBIGUOUS > 15%**: flag as "speculation-heavy" — even 1-in-7 claims being genuinely uncertain is a signal the page needs tighter sourcing or should be moved to `/synthesis/`.
+  - **INFERRED > 40% with no `custom-sources`**: flag as "unsourced synthesis" — the page is making connections but has nothing to cite.
+  - **Hub pages** (top 10 by `get_backlinks` count, computed once at the start of this check) with INFERRED > 20%: flag as "high-traffic page with questionable provenance" — errors on hub pages propagate to every page that links to them.
+  - **Drift**: when stored `custom-provenance` and recomputed values differ by more than 0.20 in any field, flag.
+- **Skip** pages with neither stored provenance nor markers — treated as fully extracted by convention.
 
 **How to fix:**
-- For ambiguous-heavy: re-ingest from sources, resolve the uncertain claims, or split speculative content into a `synthesis/` page
-- For unsourced synthesis: add `sources:` to frontmatter or clearly label the page as synthesis
-- For hub pages with INFERRED > 20%: prioritize for re-ingestion — errors here have the widest blast radius
-- For drift: update the `provenance:` frontmatter to match the recomputed values
+
+- Ambiguous-heavy: re-ingest from sources, resolve uncertain claims, or split speculative content into a `/synthesis/` page.
+- Unsourced synthesis: add `sources:` in the body's YAML frontmatter, mirror via `document set-attr`, or relabel as synthesis.
+- Hub pages with INFERRED > 20%: prioritize for re-ingestion — errors here have the widest blast radius.
+- Drift: rewrite the `custom-provenance` attribute to match the recomputed values (consolidate mode only).
 
 ### 8. Fragmented Tag Clusters
 
-Checks whether pages that share a tag are actually linked to each other. Tags imply a topic cluster; if those pages don't reference each other, the cluster is fragmented — knowledge islands that should be woven together.
+Tags imply a topic cluster. If pages sharing a tag don't reference each other, the cluster is fragmented.
 
 **How to check:**
-- For each tag that appears on ≥ 5 pages:
-  - `n` = count of pages with this tag
-  - `actual_links` = count of wikilinks between any two pages in this tag group (check both directions)
-  - `cohesion = actual_links / (n × (n−1) / 2)`
-- Flag any tag group where cohesion < 0.15 and n ≥ 5
+
+Build a tag → pages map from the registry's `custom-tags`. For each tag with ≥ 5 pages:
+
+- `n` = page count for this tag.
+- `actual_links` = sum of `get_backlinks` between any two pages in the tag group (already cached from Check 1).
+- `cohesion = actual_links / (n × (n-1) / 2)`.
+- Flag tag groups where cohesion < 0.15 and n ≥ 5.
 
 **How to fix:**
-- Run the `cross-linker` skill targeted at the fragmented tag — it will surface and insert the missing links
-- If a tag group is large (n > 15) and still fragmented, consider splitting it into more specific sub-tags
+
+- Run the `cross-linker` skill targeted at the fragmented tag — it surfaces and inserts the missing links.
+- If a tag group is large (n > 15) and still fragmented, consider splitting into more specific sub-tags via `tag-taxonomy`.
 
 ### 9. Visibility Tag Consistency
 
@@ -146,81 +200,106 @@ Checks that `visibility/` tags are applied correctly and aren't silently missing
 
 **How to check:**
 
-- **Untagged PII patterns:** Grep page bodies for patterns that commonly indicate sensitive data — lines containing `password`, `api_key`, `secret`, `token`, `ssn`, `email:`, `phone:` followed by an actual value (not a field description). If a page matches and lacks `visibility/pii` or `visibility/internal`, flag it as a likely mis-classification.
-- **`visibility/pii` without `sources:`:** A page tagged `visibility/pii` should always have a `sources:` frontmatter field — if there's no provenance, there's no way to verify the classification. Flag any `visibility/pii` page missing `sources:`.
-- **Visibility tags in taxonomy:** `visibility/` tags are system tags and must **not** appear in `_meta/taxonomy.md`. If found there, flag as misconfigured — they'd be counted toward the 5-tag limit on pages that include them.
+- **Untagged PII patterns:** `search fulltext --query "password"`, `--query "api_key"`, `--query "ssn"`, `--query "secret token"` etc. For each hit, check whether the page's `custom-tags` includes `visibility/pii` or `visibility/internal`. If neither, flag as likely mis-classification. (Use the page-level hits returned by fulltext rather than re-reading bodies — sufficient for triage.)
+- **`visibility/pii` without `sources:`:** registry pass — flag any page whose `custom-tags` contains `visibility/pii` but `custom-sources` is empty.
+- **Visibility tags in taxonomy:** `fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy"` and search the body string for `visibility/`. If found, flag — these are system tags and must not appear in the user-facing taxonomy document.
 
 **How to fix:**
-- For untagged PII patterns: add `visibility/pii` (or `visibility/internal` if it's team-context rather than personal data) to the page's frontmatter tags
-- For missing `sources:`: add provenance or escalate to the user — don't auto-fill
-- For taxonomy contamination: remove the `visibility/` entries from `_meta/taxonomy.md`
+
+- For untagged PII patterns: add `visibility/pii` (or `visibility/internal` if it's team-context rather than personal data) and mirror via `document set-attr`.
+- For missing `sources:`: add provenance or escalate to the user — don't auto-fill.
+- For taxonomy contamination: remove the `visibility/` entries from `/_meta/taxonomy` (consolidate mode only).
 
 ### 10. Misc Promotion Candidates
 
-Find pages in `misc/` that have accumulated enough project affinity to be promoted.
+Find pages in `/misc/` that have accumulated enough project affinity to be promoted.
 
 **How to check:**
-- Glob `$SIYUAN_NOTEBOOK_NAME/misc/*.md`
-- For each page, read the `affinity` frontmatter field
-- Flag pages where any single project's score ≥ 3
+
+Filter the registry to pages whose hpath starts with `/misc/` or whose `custom-promotion-status` is `misc`. For each, read `custom-affinity` (a compact `project:score,project:score` string written by `cross-linker`). Flag pages where any single project's score ≥ 3.
 
 **How to fix:**
-- Run the `cross-linker` skill first if affinity scores look stale (e.g., `affinity: {}` on a page with many wikilinks)
-- To promote: move the page to `projects/<project-name>/references/` (or another appropriate category), update its `category` frontmatter, remove `promotion_status`, and grep the vault for backlinks to update them
+
+- If affinity scores look stale (e.g. empty on a page with many `get_backlinks`), run `cross-linker` first.
+- To promote: `fs mv --src "/<SIYUAN_NOTEBOOK_NAME>/misc/<slug>" --dst "/<SIYUAN_NOTEBOOK_NAME>/projects/<project>/references/<slug>"`. Then `document set-attr` to clear `custom-promotion-status` and update `custom-category`. Backlinks resolve automatically — SiYuan rewrites `[[]]` references against doc id, not path.
+
+### 11. Synthesis Gaps
+
+Identify high-value synthesis opportunities the wiki is missing — concept pairs that co-occur across many pages but have no `/synthesis/` page connecting them.
+
+**How to check:**
+
+- Registry pass: list pages under `/synthesis/`, parse their `[[wikilinks]]` (or titles) for the concept pairs they cover.
+- Pick 10–15 frequently linked concepts from `/concepts/` and `/entities/` (rank by `get_backlinks` count).
+- For each pair (A, B), count co-occurrence via two SQL hits:
+  ```
+  siyuan-sisyphus search query_sql --stmt "
+    SELECT COUNT(DISTINCT root_id) AS n FROM refs
+    WHERE def_block_id = '<A-doc-id>'
+  "
+  ```
+  and similarly for B, then take the intersection client-side using `get_backlinks` on each. The `refs` table is SiYuan's authoritative reference index — much cheaper than `fulltext` for this.
+- Flag pairs with co-occurrence ≥ 3 that have no existing synthesis page.
+
+**How to fix:**
+
+- Run `/wiki-synthesize` to automatically discover and fill the top gaps.
 
 ### 12. Confidence and Lifecycle Schema
 
 Enforces the confidence + lifecycle frontmatter schema (see `llm-wiki/SKILL.md`, Confidence and Lifecycle section).
 
 Two modes:
-- **`--check`** (default, read-only) — reports errors and warnings
-- **`--fix`** — may rewrite `base_confidence` only when drift is detected (Rule 12e); never rewrites `lifecycle`
+- **`--check`** (default, read-only) — reports errors and warnings.
+- **`--fix`** (within `--consolidate`) — may rewrite `custom-base-confidence` only when drift is detected (Rule 12e); never rewrites `custom-lifecycle`.
 
 #### Rule 12a — `lifecycle` enum validation
 
-**How to check:** Grep frontmatter for `^lifecycle:` across all pages. Flag any value not in `{draft, reviewed, verified, disputed, archived}`.
+**How to check:** registry pass — flag any `custom-lifecycle` value not in `{draft, reviewed, verified, disputed, archived}`. If the field is missing, that's a separate Phase-gated warning (see Migration Timeline below).
 
-**How to fix:** n/a (only a human should set lifecycle state)
+**How to fix:** n/a (only a human should set lifecycle state).
 
 #### Rule 12b — `base_confidence` range
 
-**How to check:** Grep frontmatter for `^base_confidence:` across all pages. Flag any value outside `[0.0, 1.0]` or any page missing the field entirely.
+**How to check:** registry pass — flag any `custom-base-confidence` outside `[0.0, 1.0]` or pages missing the field entirely.
 
-**How to fix:** n/a (wrong value means the skill computed it wrong — surface for manual correction)
+**How to fix:** n/a (wrong value means the writing skill computed it wrong — surface for manual correction).
 
 #### Rule 12c — Stale page report (computed overlay)
 
 Staleness is never stored — it is computed at read time: `is_stale = (today − updated) > 90 days`.
 
-**How to check:** For each page, read `updated:` from frontmatter and compute `is_stale`. If stale, also check `lifecycle:`. Report:
-- Stale pages with `lifecycle: verified` with a louder annotation (these are the most dangerous — high-trust pages that may be wrong)
-- All other stale pages as a standard warning
+**How to check:** registry pass — for each page, compute `is_stale` from `blocks.updated`. If stale, also check `custom-lifecycle`:
+
+- Stale pages with `lifecycle: verified` get a louder annotation (these are the most dangerous — high-trust pages that may be wrong).
+- All other stale pages report as a standard warning.
 
 **How to fix:** `--fix` does **not** rewrite `lifecycle`. Staleness clears automatically when a re-ingest bumps `updated`.
 
 #### Rule 12d — Supersession integrity
 
-**How to check:** For each page with `superseded_by: "[[target]]"`:
-- Verify the target page exists
-- Verify the target page is not itself `archived` (no circular or chained supersession)
-- Verify there are no cycles (A supersedes B which supersedes A)
-- Warn if `lifecycle != archived` while `superseded_by` is set (inconsistent state)
+**How to check:** for each page with `custom-superseded-by` set:
 
-**How to fix:** n/a — flag for human resolution
+- Verify the target page exists in the registry.
+- Verify the target is not itself `archived` (no chained supersession).
+- Verify there are no cycles (A → B → A).
+- Warn if `custom-lifecycle != archived` while `custom-superseded-by` is set (inconsistent state).
+
+**How to fix:** n/a — flag for human resolution.
 
 #### Rule 12e — Confidence drift
 
-**How to check:** For pages that have both `base_confidence:` and `sources:` in frontmatter, recompute `base_confidence` using the formula in `llm-wiki/SKILL.md`. If the stored value differs from the recomputed value by more than 0.05, flag it as drift.
+**How to check:** for pages with both `custom-base-confidence` and `custom-sources`, recompute `base_confidence` using the formula in `llm-wiki/SKILL.md`. Drift is `|stored − recomputed| > 0.05`.
 
-**How to fix (`--fix` only):** Rewrite the `base_confidence` field to the recomputed value. This is the **only rule** that mutates frontmatter automatically.
+**How to fix (`--fix` only):** rewrite the `custom-base-confidence` attribute via `document set-attr`. **Also update the body's YAML** if it contains a `base_confidence:` line — otherwise the body and index drift apart on the next read. Use `fs replace` for the targeted YAML line edit, or rewrite the whole body via `fs write --overwrite` if multiple frontmatter lines change.
 
 #### Migration timeline
 
 | Phase | When | Behavior on missing fields |
 |---|---|---|
-| Phase 1: Soft launch | Initial PR | Warning only — missing `base_confidence` or `lifecycle` on any page |
-| Phase 2: New pages enforced | +2 weeks | Error for newly created pages missing the fields; existing pages still warn even if `updated` is bumped during routine maintenance |
-| Phase 3: Full enforcement | +6 weeks, gated on a backfill script shipping in a separate PR | Error for all pages |
+| Phase 1: Soft launch | Initial release | Warning only — missing `custom-base-confidence` or `custom-lifecycle` on any page |
+| Phase 2: New pages enforced | +2 weeks | Error for newly created pages missing the fields; existing pages still warn |
+| Phase 3: Full enforcement | +6 weeks, gated on a backfill script | Error for all pages |
 
 #### Output additions
 
@@ -228,70 +307,49 @@ Add to the Wiki Health Report:
 
 ```markdown
 ### Confidence/Lifecycle Issues (N found)
-- `concepts/foo.md` — missing `lifecycle` field (warning: Phase 1)
-- `entities/bar.md` — `lifecycle: stalestate` is not a valid enum value
-- `concepts/scaling.md` — `base_confidence: 1.4` is out of range [0.0, 1.0]
-- `synthesis/old-analysis.md` — STALE (last updated 2025-10-01, 182 days ago) lifecycle=verified ⚠️ HIGH PRIORITY
-- `concepts/outdated.md` — STALE (last updated 2025-11-15, 137 days ago) lifecycle=draft
-- `entities/tool-v1.md` — `superseded_by: [[entities/tool-v2]]` but lifecycle=draft (expected archived)
-- `concepts/drift-example.md` — base_confidence drift: stored=0.80, recomputed=0.59 (delta=0.21)
+- `/concepts/foo` — missing `custom-lifecycle` (warning: Phase 1)
+- `/entities/bar` — `custom-lifecycle: stalestate` is not a valid enum value
+- `/concepts/scaling` — `custom-base-confidence: 1.4` is out of range [0.0, 1.0]
+- `/synthesis/old-analysis` — STALE (last updated 2025-10-01, 182 days ago) lifecycle=verified ⚠️ HIGH PRIORITY
+- `/concepts/outdated` — STALE (last updated 2025-11-15, 137 days ago) lifecycle=draft
+- `/entities/tool-v1` — `custom-superseded-by: [[entities/tool-v2]]` but lifecycle=draft (expected archived)
+- `/concepts/drift-example` — base_confidence drift: stored=0.80, recomputed=0.59 (delta=0.21)
 ```
 
-Append to the `LINT` log entry:
-```
-- [TIMESTAMP] LINT ... lifecycle_issues=N
-```
+Append to the `LINT` log entry: `... lifecycle_issues=N`.
 
 ### 13. Typed Relationships Validity
 
-Validate `relationships:` frontmatter blocks. Skip pages that have no `relationships:` block — the field is optional.
+Validate `custom-relationships` JSON. Skip pages without it — the field is optional.
 
-**Allowed types:** `extends`, `implements`, `contradicts`, `derived_from`, `uses`, `replaces`, `related_to`
+**Allowed types:** `extends`, `implements`, `contradicts`, `derived_from`, `uses`, `replaces`, `related_to`.
 
 **How to check:**
-- Grep frontmatter for `^relationships:` across all vault pages
-- For each page that has a `relationships:` block, read its frontmatter (not the full page body)
-- For each entry in the block:
-  1. **Type validation** — flag any `type:` value not in the allowed set above
-  2. **Broken target** — strip `[[` and `]]` from the `target:` string, normalize (lowercase, spaces→hyphens, strip `.md`), and check whether a `.md` file at that path exists in the vault. Flag unresolved targets.
-  3. **Self-reference** — flag any entry where the resolved target equals the page's own node id
 
-**How to fix:**
-- Invalid type: correct the value to the nearest allowed type, or use `related_to` when the type is ambiguous
-- Broken target: update or remove the entry; if the target page should exist, create it first
-- Self-reference: remove the entry
+Registry pass — for each page with `custom-relationships`, parse the JSON. For each entry:
+
+1. **Type validation** — flag any `type` not in the allowed set above.
+2. **Broken target** — strip `[[` and `]]` from `target`, normalize, and check it resolves against the registry. Flag unresolved targets.
+3. **Self-reference** — flag entries whose resolved target equals the page's own doc id.
+
+**How to fix (`--consolidate` only):**
+
+- Invalid type: correct the value to the nearest allowed type, or use `related_to` when ambiguous.
+- Broken target: update or remove the entry; if the target page should exist, create it first.
+- Self-reference: remove the entry.
+
+Apply via `document set-attr` (rewrite `custom-relationships`) **and** in the body's YAML (use `fs write --overwrite` since multi-line YAML edits require whole-page rewrites — `block update` truncates).
 
 **Output additions:**
 
 ```markdown
 ### Typed Relationship Issues (N found)
-- `concepts/foo.md` — relationships[1]: type "contradication" is not an allowed type (did you mean "contradicts"?)
-- `concepts/bar.md` — relationships[0]: target "[[skills/nonexistent-skill]]" resolves to no page in vault
-- `entities/baz.md` — relationships[2]: self-reference (target resolves to this page's own id)
+- `/concepts/foo` — relationships[1]: type "contradication" is not an allowed type (did you mean "contradicts"?)
+- `/concepts/bar` — relationships[0]: target "[[skills/nonexistent-skill]]" resolves to no page
+- `/entities/baz` — relationships[2]: self-reference (target resolves to this page's own id)
 ```
 
-Append to the `LINT` log entry:
-```
-... relationship_issues=N
-```
-
-### 11. Synthesis Gaps
-
-Identify high-value synthesis opportunities the wiki is missing — concept pairs that co-occur across many pages but have no `synthesis/` page connecting them.
-
-**How to check:**
-- List all pages in `synthesis/` — collect the concept pairs each one already covers (from its `[[wikilinks]]` or title)
-- Pick 10-15 frequently linked concepts from `concepts/` and `entities/`
-- For each pair, run a quick grep to count pages that link to both:
-  ```bash
-  grep -rl "\[\[ConceptA\]\]" "$SIYUAN_NOTEBOOK_NAME" --include="*.md" > /tmp/a.txt
-  grep -rl "\[\[ConceptB\]\]" "$SIYUAN_NOTEBOOK_NAME" --include="*.md" > /tmp/b.txt
-  comm -12 <(sort /tmp/a.txt) <(sort /tmp/b.txt) | wc -l
-  ```
-- Flag pairs with co-occurrence ≥ 3 that have no existing synthesis page
-
-**How to fix:**
-- Run `/wiki-synthesize` to automatically discover and fill the top gaps
+Append to the `LINT` log entry: `... relationship_issues=N`.
 
 ## Output Format
 
@@ -301,84 +359,81 @@ Report findings as a structured list:
 ## Wiki Health Report
 
 ### Orphaned Pages (N found)
-- `concepts/foo.md` — no incoming links
+- `/concepts/foo` — no incoming links
 
 ### Broken Wikilinks (N found)
-- `entities/bar.md:15` — links to [[nonexistent-page]]
+- `/entities/bar` body line 15 — links to [[nonexistent-page]]
 
 ### Missing Frontmatter (N found)
-- `skills/baz.md` — missing: tags, sources
+- `/skills/baz` — missing custom-tags, custom-sources
 
 ### Stale Content (N found)
-- `references/paper-x.md` — source modified 2024-03-10, page last updated 2024-01-05
+- `/references/paper-x` — source modified 2024-03-10, page last updated 2024-01-05
 
 ### Contradictions (N found)
-- `concepts/scaling.md` claims "X" but `synthesis/efficiency.md` claims "not X"
+- `/concepts/scaling` claims "X" but `/synthesis/efficiency` claims "not X"
 
 ### Index Issues (N found)
-- `concepts/new-page.md` exists on disk but not in index.md
+- `/concepts/new-page` exists in notebook but not in /index
 
 ### Missing Summary (N found — soft)
-- `concepts/foo.md` — no `summary:` field
-- `entities/bar.md` — summary exceeds 200 chars
+- `/concepts/foo` — no custom-summary
+- `/entities/bar` — summary exceeds 200 chars
 
 ### Provenance Issues (N found)
-- `concepts/scaling.md` — AMBIGUOUS > 15%: 22% of claims are ambiguous (re-source or move to synthesis/)
-- `entities/some-tool.md` — drift: frontmatter says inferred=0.10, recomputed=0.45
-- `concepts/transformers.md` — hub page (31 incoming links) with INFERRED=28%: errors here propagate widely
-- `synthesis/speculation.md` — unsourced synthesis: no `sources:` field, 55% inferred
+- `/concepts/scaling` — AMBIGUOUS > 15%: 22% of claims are ambiguous (re-source or move to /synthesis)
+- `/entities/some-tool` — drift: stored inferred=0.10, recomputed=0.45
+- `/concepts/transformers` — hub page (31 incoming) with INFERRED=28%: errors here propagate widely
+- `/synthesis/speculation` — unsourced synthesis: no custom-sources, 55% inferred
 
 ### Fragmented Tag Clusters (N found)
-- **#systems** — 7 pages, cohesion=0.06 ⚠️ — run cross-linker on this tag
-- **#databases** — 5 pages, cohesion=0.10 ⚠️
+- **systems** — 7 pages, cohesion=0.06 ⚠️ — run cross-linker on this tag
+- **databases** — 5 pages, cohesion=0.10 ⚠️
 
 ### Visibility Issues (N found)
-- `entities/user-records.md` — contains `email:` value pattern but no `visibility/pii` tag
-- `concepts/auth-flow.md` — tagged `visibility/pii` but missing `sources:` frontmatter
-- `_meta/taxonomy.md` — contains `visibility/internal` entry (system tag must not be in taxonomy)
+- `/entities/user-records` — body matches PII pattern but no visibility/pii tag
+- `/concepts/auth-flow` — tagged visibility/pii but missing custom-sources
+- `/_meta/taxonomy` — contains visibility/internal entry (system tag must not be in taxonomy)
 
 ### Misc Promotion Candidates (N found)
-Pages in misc/ that have ≥ 3 connections to a single project and are ready to be promoted:
-
 | Page | Top Project | Affinity Score |
 |---|---|---|
-| `misc/web-martinfowler-articles-microservices.md` | `siyuan-wiki` | 4 |
+| `/misc/web-martinfowler-articles-microservices` | siyuan-wiki | 4 |
 
 ### Typed Relationship Issues (N found)
-- `concepts/foo.md` — relationships[1]: type "contradication" is not an allowed type
-- `concepts/bar.md` — relationships[0]: target "[[skills/nonexistent]]" resolves to no page
+- `/concepts/foo` — relationships[1]: type "contradication" is not an allowed type
+- `/concepts/bar` — relationships[0]: target "[[skills/nonexistent]]" resolves to no page
 
 ### Synthesis Gaps (N found)
-Concept pairs that co-occur frequently but have no synthesis page:
-
 | Pair | Co-occurrence | Suggested Action |
 |---|---|---|
-| [[Caching]] × [[Consistency]] | 5 pages | Run `/wiki-synthesize` |
-| [[Testing]] × [[Observability]] | 3 pages | Run `/wiki-synthesize` |
+| [[Caching]] × [[Consistency]] | 5 pages | Run /wiki-synthesize |
+| [[Testing]] × [[Observability]] | 3 pages | Run /wiki-synthesize |
 ```
 
 ## After Linting
 
-Append to `log.md`:
+Append to `/<SIYUAN_NOTEBOOK_NAME>/log` via `block append`:
+
 ```
-- [TIMESTAMP] LINT issues_found=N orphans=X broken_links=Y stale=Z contradictions=W prov_issues=P missing_summary=S fragmented_clusters=F visibility_issues=V promotion_candidates=C synthesis_gaps=G relationship_issues=R
+- [<TIMESTAMP>] LINT issues_found=N orphans=X broken_links=Y stale=Z contradictions=W prov_issues=P missing_summary=S fragmented_clusters=F visibility_issues=V promotion_candidates=C synthesis_gaps=G relationship_issues=R lifecycle_issues=L
 ```
 
-Offer to fix issues automatically or let the user decide which to address.
+Offer to fix issues automatically (i.e. switch to `--consolidate`) or let the user decide which to address.
 
 ---
 
 ## Consolidate Mode (`--consolidate`)
 
-Triggered by `wiki-lint --consolidate`. Switches from report-only to **act-and-report** — the "dream cycle" that runs periodically so the wiki self-heals.
+Triggered by `wiki-lint --consolidate`. Switches from report-only to **act-and-report** — the "dream cycle" that runs periodically so the wiki self-heals. **Requires `rwd` permission**; halts otherwise.
 
 ### Safety protocol
 
 **Always run in dry-run first.** Before writing anything:
 
-1. Run all 12 lint checks (Step 1–12 above).
+1. Run all lint checks (Step 1–13 above).
 2. Print the planned consolidation actions as a structured list (see Dry-Run Output below).
-3. Ask the user: `"Apply these N changes? [yes / no / select]"`.
+3. Ask the user: `"Apply these N changes? [yes / no / select by number]"`.
 4. Only proceed with writes after explicit confirmation. If the user selects individual actions, apply only those.
 5. Never merge pages — use `wiki-dedup` for that. Only link, promote, demote, and flag.
 
@@ -387,57 +442,89 @@ Triggered by `wiki-lint --consolidate`. Switches from report-only to **act-and-r
 #### Action 1: Fix broken wikilinks
 
 For each broken `[[Target]]` found in Check 2:
-- Search the vault for a page whose title or filename is the closest fuzzy match (use `Grep` across `index.md` titles)
-- If a unique best match exists (edit distance ≤ 2 characters or same root word): rewrite the link. Note the rewrite: `[[Oringal]] → [[corrected-page]]`.
-- If no match or ambiguous: convert to plain text (`~~[[Target]]~~` → `Target`) and add a comment `<!-- broken link: no match found -->`.
+
+- Search the registry's `name`, `custom-title`, and `custom-aliases` for a fuzzy match (Levenshtein ≤ 2 or shared root word).
+- If a unique best match exists: rewrite the link in the body via `fs replace --path "/<SIYUAN_NOTEBOOK_NAME>/<source-hpath>" --old "[[<old-target>]]" --new "[[<correct-path>]]"`. `fs replace` is the right tool here — it edits one document body without rewriting unrelated content. Confirm before running (CLI prompts).
+- If no match or ambiguous: convert the link to plain text using the same `fs replace` flow with `--new "<Target>"` and add a comment line via `block append`.
 - Never create a new page just to satisfy a broken link.
 
 #### Action 2: Add missing cross-references for orphans
 
-For each orphan page found in Check 1 (zero incoming links):
-- Grep the vault body text for mentions of the page's title or aliases (case-insensitive).
-- For each mention found in another page, add a `[[wikilink]]` replacing the plain-text mention.
+For each orphan page found in Check 1:
+
+- Run `search fulltext --query "<orphan title>"` and `--query "<each alias>"`.
+- For each hit page that mentions the orphan in plain text without a wikilink, use `fs replace` to wrap the first natural mention in `[[orphan-path]]`.
 - Limit to 3 insertions per orphan — don't flood pages with links.
-- This is scoped to orphans only (different from `cross-linker` which runs broadly).
 
 #### Action 3: Correct lifecycle states
 
-Apply these rules automatically (they don't require human judgment — they enforce the documented state machine):
-- **Promote `draft` → `reviewed`:** pages where `lifecycle: draft` AND `created` > 30 days ago AND `base_confidence > 0.7`. Set `lifecycle: reviewed`, `lifecycle_changed: <today>`, `lifecycle_reason: "auto-promoted by wiki-lint --consolidate: age>30d, confidence>0.7"`.
-- **Demote `verified` → `stale`:** NOT a state transition — `stale` is a computed overlay, not a lifecycle value. Instead: for verified pages where `is_stale = (today − updated) > 180 days`, add a callout at the top of the page body: `> ⚠️ **Stale**: This page was last updated <date>. Verify before relying on it.` Only add if the callout isn't already present.
+Apply these rules automatically (they enforce the documented state machine — no human judgment needed):
+
+- **Promote `draft` → `reviewed`:** pages where `custom-lifecycle: draft` AND `custom-created` > 30 days ago AND `custom-base-confidence > 0.7`. Update both the body's YAML (`fs write --overwrite` after merging) and the custom attributes:
+  ```
+  document set-attr --id <doc-id> --attrs-json '{"custom-lifecycle":"reviewed","custom-lifecycle-changed":"<today>","custom-lifecycle-reason":"auto-promoted by wiki-lint --consolidate: age>30d, confidence>0.7"}'
+  ```
+- **Demote `verified` → `stale`:** NOT a state transition — `stale` is a computed overlay, not a lifecycle value. Instead, for verified pages where staleness > 180 days, prepend a callout block to the body:
+  ```
+  > ⚠️ **Stale**: This page was last updated <date>. Verify before relying on it.
+  ```
+  Use `fs replace --path "..." --old "<first-line-of-body>" --new "<callout>\n\n<first-line-of-body>"`. Only add if the callout isn't already present.
 - **Do not change `reviewed` → `verified` or any other transition** — those are human-only.
 
 #### Action 4: Tier demotion
 
-For pages with `tier: supporting` (or unset) that have 0 incoming links AND haven't been updated in 90+ days:
-- Set `tier: peripheral`.
-- Emit a list of demotions for the user to review.
-- Do not demote `tier: core` pages automatically — those were manually set.
+For pages with `custom-tier: supporting` (or unset) that have 0 incoming links AND haven't been updated in 90+ days:
+
+- `document set-attr --id <doc-id> --attrs-json '{"custom-tier":"peripheral"}'`.
+- Mirror into body YAML if it has a `tier:` line.
+- Emit the demotion list for the user to review.
+- Do not demote `custom-tier: core` pages automatically.
 
 #### Action 5: Tag normalization
 
-Read `_meta/taxonomy.md` for the alias mapping (e.g., `ml → machine-learning`). For each page, replace known alias tags with their canonical form in the `tags:` frontmatter field. This is a subset of `tag-taxonomy`'s work — only alias fixes, no full audit.
+`fs read /<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy` for the alias mapping (e.g., `ml → machine-learning`). For each registry page, replace alias tags with their canonical form in `custom-tags` (and the body's `tags:` YAML if present). This is a subset of `tag-taxonomy`'s work — only alias fixes, no full audit.
 
 #### Action 6: Contradiction callouts
 
-For each pair of pages marked as contradicting each other (via `relationships: contradicts` in frontmatter, or flagged in Check 5):
-- Check whether a `> ⚠️ Contradiction flagged with [[Other Page]]` callout already exists near the relevant claim.
-- If not, add it at the end of the "Key Ideas" section (or before "Open Questions" if no "Key Ideas" section). Keep it concise — one line.
-- Do not resolve the contradiction; only flag it visually.
+For each pair of pages marked as contradicting each other (via `custom-relationships` `type: contradicts` or flagged in Check 5):
+
+- Read the body and check whether a `> ⚠️ Contradiction flagged with [[Other Page]]` callout already exists near the relevant claim.
+- If not, insert it at the end of the "Key Ideas" section (or before "Open Questions" if no "Key Ideas" section). Use `fs replace` with the section-anchor pattern, or `fs write --overwrite` if multiple changes per page.
+- Do not resolve the contradiction; only flag it.
 
 ### Action 7: Write consolidation report
 
-After all actions, write a report to `synthesis/consolidation-<YYYY-MM-DD>.md`:
+After all actions, write a report to `/<SIYUAN_NOTEBOOK_NAME>/synthesis/consolidation-<YYYY-MM-DD>`:
+
+```
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/synthesis/consolidation-<YYYY-MM-DD>" \
+  --overwrite \
+  --markdown "<rendered-body>"
+
+siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/synthesis/consolidation-<YYYY-MM-DD>"
+siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{
+  "custom-title":"Consolidation Report <YYYY-MM-DD>",
+  "custom-category":"synthesis",
+  "custom-tags":"maintenance,consolidation",
+  "custom-summary":"Auto-generated consolidation report from wiki-lint --consolidate run on <date>.",
+  "custom-lifecycle":"draft",
+  "custom-tier":"peripheral",
+  "custom-created":"<TIMESTAMP>",
+  "custom-updated":"<TIMESTAMP>"
+}'
+```
+
+Body shape:
 
 ```markdown
 ---
 title: Consolidation Report <YYYY-MM-DD>
 category: synthesis
 tags: [maintenance, consolidation]
-sources: []
-summary: Auto-generated consolidation report from wiki-lint --consolidate run on <date>.
+summary: >-
+    Auto-generated consolidation report from wiki-lint --consolidate run on <date>.
 lifecycle: draft
-lifecycle_changed: <date>
 tier: peripheral
 created: <ISO timestamp>
 updated: <ISO timestamp>
@@ -454,24 +541,24 @@ updated: <ISO timestamp>
 - Contradiction callouts added: C
 
 ## Broken Link Fixes
-- `concepts/foo.md:12` — [[OldTarget]] → [[correct-target]]
-- `entities/bar.md:8` — [[Missing]] → `Missing` (no match found)
+- `/concepts/foo` line 12 — [[OldTarget]] → [[correct-target]]
+- `/entities/bar` line 8 — [[Missing]] → "Missing" (no match found)
 
 ## Cross-References Added (orphan rescue)
-- `concepts/baz.md` — now linked from: [[concepts/alpha]], [[skills/beta]]
+- `/concepts/baz` — now linked from: [[concepts/alpha]], [[skills/beta]]
 
 ## Lifecycle Updates
-- `concepts/old-draft.md` — draft → reviewed (age 45d, confidence 0.74)
-- `synthesis/stale-verified.md` — stale callout added (last updated 2025-10-01)
+- `/concepts/old-draft` — draft → reviewed (age 45d, confidence 0.74)
+- `/synthesis/stale-verified` — stale callout added (last updated 2025-10-01)
 
 ## Tier Demotions
-- `concepts/unused-concept.md` — supporting → peripheral (0 links, 120 days stale)
+- `/concepts/unused-concept` — supporting → peripheral (0 links, 120 days stale)
 
 ## Tag Normalizations
-- `entities/some-tool.md` — `ml` → `machine-learning`
+- `/entities/some-tool` — `ml` → `machine-learning`
 
 ## Contradiction Callouts
-- `concepts/scaling.md` — flagged contradiction with [[synthesis/efficiency]]
+- `/concepts/scaling` — flagged contradiction with [[synthesis/efficiency]]
 ```
 
 ### Dry-Run Output (shown before any writes)
@@ -480,12 +567,12 @@ updated: <ISO timestamp>
 wiki-lint --consolidate — Dry Run
 
 Planned actions (N total):
-[1] Fix broken link: concepts/foo.md:12 [[OldTarget]] → [[correct-target]]
-[2] Add cross-ref: concepts/baz.md ← [[concepts/alpha]] (orphan rescue)
-[3] Lifecycle: concepts/old-draft.md → reviewed (age 45d, confidence 0.74)
-[4] Tier demotion: concepts/unused.md → peripheral (0 links, 112 days stale)
-[5] Tag alias: entities/some-tool.md: ml → machine-learning
-[6] Contradiction callout: concepts/scaling.md ↔ [[synthesis/efficiency]]
+[1] Fix broken link: /concepts/foo line 12 [[OldTarget]] → [[correct-target]]
+[2] Add cross-ref: /concepts/baz ← [[concepts/alpha]] (orphan rescue)
+[3] Lifecycle: /concepts/old-draft → reviewed (age 45d, confidence 0.74)
+[4] Tier demotion: /concepts/unused → peripheral (0 links, 112 days stale)
+[5] Tag alias: /entities/some-tool: ml → machine-learning
+[6] Contradiction callout: /concepts/scaling ↔ [[synthesis/efficiency]]
 
 Apply these 6 changes? [yes / no / select by number]
 ```
@@ -493,40 +580,11 @@ Apply these 6 changes? [yes / no / select by number]
 ### Log entry for consolidate mode
 
 ```
-- [TIMESTAMP] LINT_CONSOLIDATE links_fixed=N orphans_rescued=M lifecycle_updates=K tier_demotions=D tag_fixes=T contradiction_callouts=C report=synthesis/consolidation-YYYY-MM-DD.md
+- [<TIMESTAMP>] LINT_CONSOLIDATE links_fixed=N orphans_rescued=M lifecycle_updates=K tier_demotions=D tag_fixes=T contradiction_callouts=C report=/synthesis/consolidation-<YYYY-MM-DD>
 ```
 
-## QMD Refresh After Vault Writes
+## Notes vs. obsidian-wiki
 
-QMD is a search index, not the source of truth. If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step. Run it only after this skill has written or rewritten vault markdown. If QMD refresh fails, do not roll back the vault changes; report the QMD status separately.
-
-Use `$QMD_CLI` if set; otherwise use `qmd`.
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says vectors are needed or embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify the collection with either:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION"
-```
-
-or, when a specific page path is known:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/<page>.md" -l 5
-```
-
-Record one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD refreshed: update only + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`
+- **Backlinks come from `get_backlinks`, not vault-wide grep.** That's the single biggest reason this skill is fast on a SiYuan-backed wiki — the index is server-maintained and tracks both wikilink references and plain-text mentions.
+- **Eventual consistency caveat:** `search fulltext` may briefly miss content written in the same skill run. When verifying just-written content (e.g. a callout you just inserted), `fs read` the page rather than searching for it.
+- **No filesystem path manipulation.** `fs replace` and `fs write --overwrite` cover every body edit; `document set-attr` covers every attribute edit; `fs mv` covers every relocation.

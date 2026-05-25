@@ -1,44 +1,56 @@
 ---
 name: wiki-update
 description: >
-  Sync the current project's knowledge into the Obsidian wiki. Use this skill from any project
-  when the user says "update wiki", "sync to wiki", "save this to my wiki", "update obsidian",
-  or wants to distill what they've been working on into their knowledge base. This is the
-  cross-project skill that lets you push knowledge from wherever you are into the vault.
+  Sync the current project's knowledge into the SiYuan-backed siyuan-wiki. Use this skill from any
+  project when the user says "update wiki", "sync to wiki", "save this to my wiki", or wants to
+  distill what they've been working on into their knowledge base. This is the cross-project skill
+  that lets you push knowledge from wherever you are into the notebook — without touching the
+  filesystem inside the SiYuan workspace.
 ---
 
 # Wiki Update — Sync Any Project to Your Wiki
 
-You are distilling knowledge from the current project into the user's Obsidian wiki. This skill works from any project directory, not just the siyuan-wiki repo.
+You are distilling knowledge from the current project into the user's SiYuan-backed wiki. This skill works from any project directory, not just the siyuan-wiki repo. All wiki writes go through `siyuan-sisyphus`; never touch the SiYuan workspace directly on disk.
 
 ## Before You Start
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_NAME`, `OBSIDIAN_WIKI_REPO`, `SIYUAN_LINK_FORMAT` (`wikilink` default or `markdown`), and optional QMD settings such as `QMD_WIKI_COLLECTION`. Works from any project directory.
-3. Read `$SIYUAN_NOTEBOOK_NAME/.manifest.json` to check if this project has been synced before.
-4. Read `$SIYUAN_NOTEBOOK_NAME/index.md` to know what the wiki already contains.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup). This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_WIKI_REPO` (path to the cloned siyuan-wiki repo, for reading skill-local references), and `SIYUAN_LINK_FORMAT` (`wikilink` default or `markdown`). Works from any project directory.
+2. Run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`. This is a write-class skill — halt unless permission is `rwd`. Do NOT silently fall back to filesystem writes.
+3. Read the manifest to check if this project has been synced before:
+
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"
+   ```
+
+   Strip the ` ```json … ``` ` fence and parse. If the document doesn't exist, treat this as a fresh notebook and prompt the user to run `wiki-setup` first.
+4. Read the index to know what the wiki already contains:
+
+   ```
+   siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/index"
+   ```
 
 When writing internal links in Steps 4–5, apply the link format from `llm-wiki/SKILL.md` (Link Format section) using the `SIYUAN_LINK_FORMAT` value.
 
 ## Step 1: Understand the Project
 
-Figure out what this project is by scanning the current working directory:
+Figure out what this project is by scanning the current working directory (filesystem reads are fine — sources still live on disk):
 
-- `README.md`, docs/, any markdown files
+- `README.md`, `docs/`, any markdown files
 - Source structure (frameworks, languages, key abstractions)
 - `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml` or whatever defines the project
 - Git log (focus on commit messages that signal decisions, not "fix typo" stuff)
-- Claude memory files if they exist (`.claude/` in the project)
+- Agent memory files if they exist (`.claude/`, `.codex/`, `AGENTS.md` in the project)
 
-Derive a clean project name from the directory name.
+Derive a clean project name from the directory name. Slug it: lowercase, dashes for spaces, no special characters. This is `<project-slug>` for the rest of the steps.
 
 ## Step 2: Compute the Delta
 
-Check `.manifest.json` for this project:
+Look up this project in the manifest's `projects.<project-slug>` entry:
 
 - **First time?** Full scan. Everything is new.
 - **Synced before?** Look at `last_commit_synced`. Only consider what changed since then. Use `git log <last_commit>..HEAD --oneline` to see what's new.
 
-If nothing meaningful changed since last sync, tell the user and stop.
+If nothing meaningful changed since last sync, tell the user and stop without writing anything.
 
 ## Step 3: Decide What to Distill
 
@@ -67,35 +79,36 @@ The heuristic: **if reading the codebase answers the question, don't wiki it. If
 
 ### Project-specific knowledge
 
-Goes under `$VAULT/projects/<project-name>/`:
+Goes under `/<SIYUAN_NOTEBOOK_NAME>/projects/<project-slug>/`:
 
 ```
-projects/<project-name>/
-├── <project-name>.md          ← project overview (named after the project, NOT _project.md)
-├── concepts/                  ← project-specific ideas, architectures
-├── skills/                    ← project-specific how-tos, patterns
-└── references/                ← project-specific source summaries
+projects/<project-slug>/
+├── <project-slug>          ← project overview document (named after the slug, no extension)
+├── concepts/               ← project-specific ideas, architectures
+├── skills/                 ← project-specific how-tos, patterns
+└── references/             ← project-specific source summaries
 ```
 
-The overview page (`<project-name>.md`) should have:
+The overview document should have:
+
 - What the project is (one paragraph)
 - Key concepts and how they connect
 - Links to project-specific and global wiki pages
 
 ### Global knowledge
 
-Things that aren't project-specific go in the global categories:
+Things that aren't project-specific go in the global category subtrees:
 
 | What you found | Where it goes |
 |---|---|
-| A general concept learned | `concepts/` |
-| A reusable pattern or technique | `skills/` |
-| A tool/service/person | `entities/` |
-| Cross-project analysis | `synthesis/` |
+| A general concept learned | `/<SIYUAN_NOTEBOOK_NAME>/concepts/<slug>` |
+| A reusable pattern or technique | `/<SIYUAN_NOTEBOOK_NAME>/skills/<slug>` |
+| A tool/service/person | `/<SIYUAN_NOTEBOOK_NAME>/entities/<slug>` |
+| Cross-project analysis | `/<SIYUAN_NOTEBOOK_NAME>/synthesis/<slug>` |
 
 ### Page format
 
-Every page needs YAML frontmatter:
+Every page is written via `fs write --overwrite` and has YAML frontmatter at the top of the body. The same fields are then mirrored into custom attributes (the SiYuan-side index for cheap retrieval).
 
 ```markdown
 ---
@@ -103,7 +116,7 @@ title: >-
     Page Title
 category: concepts
 tags: [tag1, tag2]
-sources: [projects/<project-name>]
+sources: [projects/<project-slug>]
 summary: >-
     One or two sentences (≤200 chars) describing what this page covers.
 provenance:
@@ -112,13 +125,10 @@ provenance:
   ambiguous: 0.05
 base_confidence: 0.59
 lifecycle: draft
-lifecycle_changed: TIMESTAMP_DATE
-created: TIMESTAMP
-updated: TIMESTAMP
+lifecycle_changed: <TIMESTAMP_DATE>
+created: <TIMESTAMP>
+updated: <TIMESTAMP>
 ---
-
-Use folded scalar syntax (summary: >-) for title and summary to keep frontmatter parser-safe across punctuation (:, #, quotes) without escaping rules.
-Keep the title and summary contents indented by two spaces under summary: >-.
 
 # Page Title
 
@@ -128,7 +138,9 @@ Keep the title and summary contents indented by two spaces under summary: >-.
 Use [[wikilinks]] to connect to other pages.
 ```
 
-**Write a `summary:` frontmatter field** on every new/updated page (1–2 sentences, ≤200 chars), using `>-` folded style. For project sync, a good summary answers "what does this page tell me about the project I wouldn't guess from its title?" This field powers cheap retrieval by `wiki-query`.
+Use folded scalar syntax (`title: >-`, `summary: >-`) to keep frontmatter parser-safe across punctuation (`:`, `#`, quotes) without escaping rules. Indent the value by two spaces under the folded marker.
+
+**Write a `summary:` frontmatter field** on every new/updated page (1–2 sentences, ≤200 chars). For project sync, a good summary answers "what does this page tell me about the project I wouldn't guess from its title?" This field powers cheap retrieval by `wiki-query` via `query_sql`.
 
 **Apply provenance markers** per `llm-wiki` (Provenance Markers section). For project sync specifically:
 
@@ -138,97 +150,126 @@ Use [[wikilinks]] to connect to other pages.
 
 Compute the rough fractions and write the `provenance:` block on every new/updated page.
 
+### Write the page (two-call pattern)
+
+```
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/projects/<project-slug>/<project-slug>" \
+  --overwrite \
+  --markdown "<full-body-with-frontmatter>"
+```
+
+Then mirror the YAML frontmatter into custom attributes (these populate the `ial` column that `query_sql` reads — without this step, the page is invisible to the cheap retrieval pass):
+
+```
+siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/projects/<project-slug>/<project-slug>"
+# → returns <doc-id>
+
+siyuan-sisyphus document set-attr --id <doc-id> --attrs-json '{
+  "custom-title": "<title>",
+  "custom-category": "projects",
+  "custom-tags": "<tag1,tag2>",
+  "custom-sources": "projects/<project-slug>",
+  "custom-summary": "<summary>",
+  "custom-base-confidence": "0.59",
+  "custom-lifecycle": "draft",
+  "custom-tier": "supporting",
+  "custom-updated": "<TIMESTAMP>"
+}'
+```
+
+The `document lookup → set-attr` pair is run once per page-write. Cache the doc id back into manifest's `_meta.cached_doc_ids` if you'll touch this page again in the same session.
+
 ### Updating vs creating
 
-- If a page already exists in the vault, **merge** new information into it. Don't create duplicates.
-- If you're adding to an existing page, update the `updated` timestamp and add the new source.
-- Check `index.md` to see what's already there before creating anything new.
+- Before creating a new page, check the index pass with `query_sql` (see Step 0 of `wiki-query`):
+
+  ```
+  siyuan-sisyphus search query_sql --stmt "
+    SELECT id, hpath, ial FROM blocks
+    WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>'
+      AND hpath IN ('/concepts/<candidate-slug>', '/entities/<candidate-slug>', '/skills/<candidate-slug>')
+    LIMIT 10
+  "
+  ```
+
+- If a page already exists, **merge** new information into it. Don't create duplicates. Read the existing body via `fs read`, integrate the new findings, write the merged body via `fs write --overwrite`, update `updated` in both YAML and custom attrs, and add this project to `custom-sources`.
+- If you're creating a new page, write it as above and let SiYuan auto-create any missing parent documents.
 
 ## Step 5: Cross-link
 
 After creating/updating pages:
 
-- Add `[[wikilinks]]` from new pages to existing related pages
-- Add `[[wikilinks]]` from existing pages back to the new ones where relevant
-- Link the project overview to all project-specific pages and relevant global pages
+- Add `[[wikilink]]` markdown from new pages to existing related pages (SiYuan parses `[[X]]` natively when the link target document exists).
+- Add `[[wikilink]]` markdown from existing pages back to the new ones where relevant. Update each parent via `fs write --overwrite` with the merged body — `block update` truncates multi-line markdown.
+- Link the project overview to all project-specific pages and relevant global pages.
+
+You don't need to maintain a reciprocal-link store; SiYuan's backlink index is server-maintained and queryable via `search get_backlinks --id <doc-id> --mode both`.
 
 ## Step 6: Update Tracking
 
-### Update `.manifest.json`
+### Update the manifest
 
-Add or update this project's entry:
+Read the manifest body, parse the JSON inside the fence, mutate the `projects.<project-slug>` entry, then write the whole document back:
 
 ```json
 {
   "projects": {
-    "<project-name>": {
+    "<project-slug>": {
       "source_cwd": "/absolute/path/to/project",
-      "last_synced": "TIMESTAMP",
+      "last_synced": "<TIMESTAMP>",
       "last_commit_synced": "abc123f",
-      "pages_in_vault": ["projects/<project-name>/<project-name>.md", "..."]
+      "pages_in_notebook": [
+        "projects/<project-slug>/<project-slug>",
+        "concepts/<some-concept>"
+      ]
     }
   }
 }
 ```
 
-### Update `index.md`
-
-Add entries for any new pages created.
-
-### Update `log.md`
-
-Append:
 ```
-- [TIMESTAMP] WIKI_UPDATE project=<project-name> pages_updated=X pages_created=Y source_cwd=/path/to/project
+siyuan-sisyphus fs write \
+  --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest" \
+  --overwrite \
+  --markdown "$(printf '# Manifest\n\n```json\n%s\n```\n' "$JSON_BODY")"
 ```
 
-### Update `hot.md`
+Hold this write until pages, log, index, and hot have all succeeded — that way a mid-write crash doesn't leave the manifest claiming pages that aren't actually written.
 
-Read `$SIYUAN_NOTEBOOK_NAME/hot.md` (create from the template in `wiki-ingest` if missing). Rewrite **Recent Activity** with what was just synced — last 3 operations max. Update **Active Threads** if this project is an ongoing focus. Update **Key Takeaways** with the most important architectural insight or decision surfaced during this sync. Update `updated` timestamp.
+### Update the index
+
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/index" --overwrite --markdown "<rebuilt-index>"
+```
+
+Add entries for any new pages created. Re-rendering the whole index from `query_sql` is cheap enough on every update — don't try to splice incrementally.
+
+### Append to the log
+
+Use the cached `log` doc id from manifest's `_meta.cached_doc_ids` (do one `document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/log"` and cache it back if missing):
+
+```
+siyuan-sisyphus block append \
+  --parent-id <log-doc-id> \
+  --data-type markdown \
+  --data "- [<TIMESTAMP>] WIKI_UPDATE project=<project-slug> pages_updated=X pages_created=Y source_cwd=/path/to/project"
+```
+
+### Update hot
+
+Read `/<SIYUAN_NOTEBOOK_NAME>/hot` (create from the template in `wiki-ingest` if missing). Rewrite **Recent Activity** with what was just synced — last 3 operations max. Update **Active Threads** if this project is an ongoing focus. Update **Key Takeaways** with the most important architectural insight or decision surfaced during this sync. Update the `updated` timestamp in the body's YAML and via `document set-attr`.
+
+```
+siyuan-sisyphus fs write --path "/<SIYUAN_NOTEBOOK_NAME>/hot" --overwrite --markdown "<rebuilt-hot>"
+```
 
 Write conceptually: "Synced siyuan-wiki — added wiki-capture and wiki-research skills, core new capabilities are autonomous web research and conversation capture."
 
-## Step 7: Refresh QMD Wiki Index (optional — requires `QMD_WIKI_COLLECTION`)
-
-**GUARD: If `$QMD_WIKI_COLLECTION` is empty or unset, skip this step.** The markdown vault is the source of truth; QMD is only a search index.
-
-Run this step only after pages, `.manifest.json`, `index.md`, `log.md`, and `hot.md` have been written. If Step 2 found no meaningful changes and the sync stopped early, do not refresh QMD.
-
-This refresh currently requires the local QMD CLI. Use `$QMD_CLI` if set; otherwise use `qmd`. If the CLI is unavailable or returns an error, do not roll back the wiki update; report that the wiki was updated but QMD refresh was skipped or failed.
-
-For CLI refresh:
-
-```bash
-${QMD_CLI:-qmd} update
-```
-
-If the output says new hashes need vectors, or if pages were created/updated and embeddings may be stale, run:
-
-```bash
-${QMD_CLI:-qmd} embed
-```
-
-Verify at least one created or materially updated page is visible in the wiki collection:
-
-```bash
-${QMD_CLI:-qmd} get "qmd://$QMD_WIKI_COLLECTION/projects/<project-name>/<page>.md" -l 5
-```
-
-If the exact `qmd://` path is uncertain, use:
-
-```bash
-${QMD_CLI:-qmd} ls "$QMD_WIKI_COLLECTION" | grep "<project-name>"
-```
-
-Record QMD refresh in the final report as one of:
-- `QMD refreshed: update + embed + verified`
-- `QMD skipped: QMD_WIKI_COLLECTION unset`
-- `QMD skipped: qmd CLI unavailable`
-- `QMD failed: <short error summary>`
-
 ## Tips
 
-- **Be aggressive about merging.** If the project uses React Server Components, don't create a new page if `concepts/react-server-components.md` already exists. Update the existing one and add this project as a source.
-- **Consult the tag taxonomy.** Read `$VAULT/_meta/taxonomy.md` if it exists, and use canonical tags.
+- **Be aggressive about merging.** If the project uses React Server Components, don't create a new page if `/<SIYUAN_NOTEBOOK_NAME>/concepts/react-server-components` already exists. Update the existing one and add this project to `custom-sources`.
+- **Consult the tag taxonomy.** Read `/<SIYUAN_NOTEBOOK_NAME>/_meta/taxonomy` if it exists, and use canonical tags.
 - **Don't copy code.** Distill the *knowledge*, not the implementation. "This project uses a debounced search pattern with 300ms delay" is useful. Pasting the actual debounce function is not.
-- **Project overview is the anchor.** The `<project-name>.md` file is what you'd read to get oriented. Make it good.
+- **Project overview is the anchor.** The `<project-slug>` overview document is what you'd read to get oriented. Make it good.
+- **Index is eventually consistent.** Right after `fs write`, do not trust `search fulltext` to find the new page — read by path. The `query_sql ial` lookup based on `custom-*` attributes catches up faster (custom attribute writes appear immediately) but only after the `document set-attr` call returns.
