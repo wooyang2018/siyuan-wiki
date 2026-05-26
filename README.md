@@ -6,7 +6,7 @@ Instead of asking an LLM the same questions over and over (or doing RAG every ti
 
 This is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki) with the storage backend swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the [`siyuan-sisyphus`](https://github.com/) CLI). The skill workflow is identical; the writes go into a SiYuan notebook. See `AGENTS.md` for the storage constitution and `SETUP.md` for the migration history.
 
-The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
+The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Codex, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ Open the project in your agent and say **"set up my wiki"**. That's it.
 
 ## Agent Compatibility
 
-Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
+Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Codex, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
 
 <details>
 <summary><b>Supported agents and manual setup instructions</b></summary>
@@ -46,7 +46,6 @@ Works with **any AI coding agent** that can read files and shell out to a CLI �
 | **[Claude Code](https://claude.ai/code)** | `CLAUDE.md` | `.claude/skills/` + `~/.claude/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
 | **[Windsurf](https://windsurf.com)** | `.windsurf/rules/siyuan-wiki.md` | `.windsurf/skills/` | ✅ via Cascade |
 | **[Codex (OpenAI)](https://openai.com/codex)** | `AGENTS.md` | `~/.codex/skills/` | `$wiki-ingest` (Codex uses `$`) |
-| **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** | `GEMINI.md` | `~/.gemini/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[OpenClaw](https://openclaw.ai)** | `AGENTS.md` | `~/.openclaw/skills/` + `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-history-ingest openclaw`, etc. |
 | **[OpenCode](https://opencode.ai)** | `AGENTS.md` | `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[Aider](https://aider.chat)** | `AGENTS.md` | `~/.agents/skills/` | Describe intent in chat |
@@ -177,7 +176,6 @@ siyuan-wiki/
 │   └── llm-wiki/SKILL.md
 │
 ├── CLAUDE.md                         # Bootstrap → Claude Code / Kilocode (→ AGENTS.md)
-├── GEMINI.md                         # Bootstrap → Gemini CLI (→ AGENTS.md)
 ├── AGENTS.md                         # Bootstrap → Codex, OpenCode, Aider, Droid, Trae, OpenClaw, Kilocode + storage constitution
 ├── .windsurf/rules/siyuan-wiki.md    # Always-on → Windsurf
 │
@@ -186,7 +184,6 @@ siyuan-wiki/
 ├── .agents/skills/   → symlinks to .skills/*  (created by setup.sh)
 │
 ├── ~/.claude/skills/              → portable skills (wiki-update, wiki-query)
-├── ~/.gemini/skills/              → global symlinks — Gemini CLI
 ├── ~/.codex/skills/               → global symlinks — Codex
 ├── ~/.openclaw/skills/            → global symlinks — OpenClaw (managed)
 ├── ~/.copilot/skills/             → global symlinks — GitHub Copilot CLI
@@ -211,7 +208,6 @@ When you run `bash setup.sh`, it:
 2. Writes a config to `~/.siyuan-wiki/config` with your notebook name and the repo location. This is how the skills know where to read and write.
 3. Symlinks `wiki-update` and `wiki-query` into `~/.claude/skills/` so they're available everywhere in Claude Code.
 4. Symlinks all skills into every agent's global discovery path:
-   - `~/.gemini/skills/` — Gemini CLI
    - `~/.codex/skills/` — Codex
    - `~/.openclaw/skills/` — OpenClaw (managed)
    - `~/.copilot/skills/` — GitHub Copilot CLI

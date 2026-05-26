@@ -17,14 +17,13 @@
 #        - .agents/skills/        (AGENTS.md-aware agents, generic)
 #      Global:
 #        - ~/.claude/skills/      (Claude Code, portable skills only)
-#        - ~/.gemini/skills/      (Gemini CLI)
 #        - ~/.codex/skills/       (Codex)
 #        - ~/.openclaw/skills/    (OpenClaw)
 #        - ~/.copilot/skills/     (GitHub Copilot CLI)
 #        - ~/.trae/skills/        (Trae)
 #        - ~/.trae-cn/skills/     (Trae CN)
 #        - ~/.agents/skills/      (OpenCode, Aider, Factory Droid, generic)
-#   6. Bootstraps AGENTS.md aliases (CLAUDE.md, GEMINI.md)
+#   6. Bootstraps AGENTS.md aliases (CLAUDE.md)
 #   7. Prints a summary of what's ready
 #
 set -e
@@ -64,6 +63,26 @@ install_skills() {
   fi
 
   mkdir -p "$target_dir"
+
+  # Cleanup pass: remove any pre-existing symlink in $target_dir whose target
+  # is under $SKILLS_DIR but no longer exists. This catches symlinks left
+  # behind by skills deleted between runs (wiki-agent, memory-bridge, the
+  # *-history-ingest variants, etc.) so global skill dirs stay accurate.
+  if [ -d "$target_dir" ]; then
+    local entry tgt
+    for entry in "$target_dir"/*; do
+      [ -L "$entry" ] || continue
+      tgt="$(readlink "$entry")"
+      case "$tgt" in
+        */.skills/*|*"$SKILLS_DIR"/*)
+          if [ ! -e "$entry" ]; then
+            rm "$entry"
+          fi
+          ;;
+      esac
+    done
+  fi
+
   for skill in "$SKILLS_DIR"/*/; do
     local skill_name link_path link_target
     skill_name="$(basename "$skill")"
@@ -271,7 +290,6 @@ done
 install_skills "$HOME/.claude/skills" "~/.claude/skills/ (wiki-update, wiki-query)" absolute wiki-update wiki-query
 
 # Steps 3b–3j: Install all skills for every supported agent.
-install_skills "$HOME/.gemini/skills"             "~/.gemini/skills/ (Gemini CLI)"
 install_skills "$HOME/.codex/skills"              "~/.codex/skills/"
 install_skills "$HOME/.openclaw/skills"           "~/.openclaw/skills/ (OpenClaw managed)"
 install_skills "$HOME/.copilot/skills"            "~/.copilot/skills/ (GitHub Copilot CLI)"
@@ -290,13 +308,12 @@ echo " Backend:         SiYuan (via siyuan-sisyphus)"
 echo " Notebook id:     ${NOTEBOOK_ID:-<unset — re-run after notebook is created>}"
 echo " Notebook name:   ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
 echo " Skills found:    $SKILL_COUNT"
-echo " Agents ready:    Claude Code, Windsurf, Gemini CLI,"
+echo " Agents ready:    Claude Code, Windsurf,"
 echo "                  Codex, OpenClaw, OpenCode, Aider, Factory Droid,"
 echo "                  Trae, Trae CN, GitHub Copilot CLI"
 echo ""
 echo " Bootstrap files:"
 echo "   CLAUDE.md                            → Claude Code"
-echo "   GEMINI.md                            → Gemini CLI"
 echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae"
 echo "   .windsurf/rules/siyuan-wiki.md       → Windsurf (always-on)"
 echo ""
