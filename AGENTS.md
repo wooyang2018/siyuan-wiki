@@ -119,7 +119,7 @@ Skills live in `.skills/<name>/SKILL.md`. Match the user's intent to the right s
 | "/wiki-switch NAME" / "switch vault" | `wiki-switch` |
 | "/wiki-digest" / "what did I learn this week" | `wiki-digest` |
 
-The `graph-colorize` skill is **disabled in this fork** — it operated on `<vault>/.obsidian/graph.json`, which has no SiYuan equivalent. The skill file remains for reference but exits early with a "not applicable to SiYuan backend" message.
+The `graph-colorize` skill has been **re-modeled for SiYuan** — instead of writing the central `<vault>/.obsidian/graph.json` colorGroups array (a single config file matched at render time), it writes `custom-color` and `custom-icon` attributes onto each document via `block set-attrs`. SiYuan's graph view, file tree, and backlink panel pick those up automatically at render time. See `.skills/graph-colorize/SKILL.md`.
 
 ## Cross-Project Usage
 
@@ -170,4 +170,4 @@ Pages can carry a `visibility/` tag to mark their intended reach. **This is enti
 
 ## Architecture Reference
 
-For the full SiYuan storage protocol, primitives table, and skill-by-skill rewrite notes, read `.skills/llm-wiki/SKILL.md`. For the migration history (why this fork exists and how it differs from obsidian-wiki), read `siyuan-wiki-migration-plan.md` at the project root of the original migration workspace.
+For the full SiYuan storage protocol, primitives table, and skill-by-skill rewrite notes, read `.skills/llm-wiki/SKILL.md`. For the migration history (why this fork exists and how it differs from obsidian-wiki), see the `## Differences vs. obsidian-wiki` section in `SETUP.md`.

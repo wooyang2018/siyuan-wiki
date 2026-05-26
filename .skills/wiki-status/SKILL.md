@@ -32,17 +32,30 @@ The manifest lives at `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`. Body shape (JSON
 
 ```json
 {
-  "version": 1,
-  "notebook": "<SIYUAN_NOTEBOOK_NAME>",
-  "last_updated": "2026-04-06T10:30:00Z",
+  "_meta": {
+    "version": 1,
+    "notebook_id": "20260525215547-c907o4t",
+    "notebook_name": "<SIYUAN_NOTEBOOK_NAME>",
+    "last_ingest_at": "2026-04-06T10:30:00Z",
+    "cached_doc_ids": {
+      "log": "20240101...",
+      "index": "20240101...",
+      "hot": "20240101...",
+      "manifest": "20240101..."
+    }
+  },
   "sources": {
-    "/absolute/path/to/file.md": {
+    "<sources-dir-relative>/path/to/file.md": {
       "ingested_at": "2026-04-06T10:30:00Z",
       "size_bytes": 4523,
       "modified_at": "2026-04-05T08:00:00Z",
       "content_hash": "sha256:...",
       "source_type": "document",
       "project": null,
+      "doc_id": "20260525220632-xewixb8",
+      "hpath": "/synthesis/transformers",
+      "category": "synthesis",
+      "title": "Transformers",
       "pages_created": ["/concepts/transformers"],
       "pages_updated": ["/entities/vaswani"]
     },
@@ -71,17 +84,11 @@ The manifest lives at `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`. Body shape (JSON
     "total_pages": 87,
     "total_projects": 6,
     "last_full_rebuild": null
-  },
-  "_meta": {
-    "cached_doc_ids": {
-      "log": "20240101...",
-      "index": "20240101...",
-      "hot": "20240101...",
-      "manifest": "20240101..."
-    }
   }
 }
 ```
+
+The freshness check (`scripts/daily-update.sh`) reads `_meta.last_ingest_at` first; if absent it falls back to root-level `last_updated` for compat with manifests written by older versions of `wiki-setup`. Source paths in the `sources` map may be absolute, or relative to `SIYUAN_SOURCES_DIR`'s parent, or relative to `$HOME` — the freshness check tries all three.
 
 Note that `pages_created` / `pages_updated` are now hpath strings (no `.md` suffix), reflecting the SiYuan document tree.
 
@@ -308,7 +315,7 @@ Where the delta report tells the user what's pending, insights mode tells them w
 
 ### What to compute
 
-**First, build the wikilink graph.** Unlike the obsidian version, **do not glob and Grep** — use SiYuan's server-maintained backlink index:
+**First, build the block-reference graph.** Unlike a filesystem-backed grep, do not scan the notebook tree — use SiYuan's server-maintained `refs` table and backlink index:
 
 1. Pull every non-system document via `query_sql`:
 

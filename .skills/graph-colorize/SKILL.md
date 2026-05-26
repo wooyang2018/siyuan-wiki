@@ -197,5 +197,5 @@ siyuan-sisyphus block append \
 
 - This is a metadata-only edit — no page bodies are touched.
 - Re-running is safe: idempotent on doc-id + hex pairs that already match.
-- The palette is intentionally identical to the obsidian-wiki fork's, so visualizations exported from each fork (e.g. graph snapshots) look consistent.
+- The palette is intentionally identical to the upstream obsidian-wiki palette, so visualizations exported from either backend (filesystem-Obsidian or SiYuan) look consistent.
 - SiYuan's graph view picks up `custom-color` automatically; no UI setting toggle needed. Some users may need to enable "show colors" in graph settings (top-right gear icon) — flag this in the report only if `custom-color` doesn't surface visually after the first run.

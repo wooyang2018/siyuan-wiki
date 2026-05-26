@@ -4,7 +4,7 @@ A knowledge management system inspired by [a gist](https://gist.github.com/karpa
 
 Instead of asking an LLM the same questions over and over (or doing RAG every time), you compile knowledge once into interconnected pages and keep them current. In this fork, **[SiYuan](https://github.com/siyuan-note/siyuan)** is the viewer and the LLM is the maintainer.
 
-This is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki) with the storage backend swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the [`siyuan-sisyphus`](https://github.com/) CLI). The skill workflow is identical; the writes go into a SiYuan notebook. See `AGENTS.md` for the storage constitution and `siyuan-wiki-migration-plan.md` for the migration history.
+This is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki) with the storage backend swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the [`siyuan-sisyphus`](https://github.com/) CLI). The skill workflow is identical; the writes go into a SiYuan notebook. See `AGENTS.md` for the storage constitution and `SETUP.md` for the migration history.
 
 The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
 
