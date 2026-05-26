@@ -158,7 +158,7 @@ For notebooks with > ~200 documents, only run Step B when the user explicitly as
 
 ```
 siyuan-sisyphus search query_sql --stmt "
-  SELECT hpath, updated FROM blocks
+  SELECT id, hpath, updated FROM blocks
   WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/_staging/%'
   ORDER BY updated ASC
   LIMIT 50
@@ -264,7 +264,7 @@ Replace the old single-line Recommendation with a ranked **What to Do Next** sec
 
    ```
    siyuan-sisyphus search query_sql --stmt "
-     SELECT hpath, name FROM blocks
+     SELECT id, hpath, name FROM blocks
      WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/_raw/%' AND name != '_index'
      LIMIT 50
    "

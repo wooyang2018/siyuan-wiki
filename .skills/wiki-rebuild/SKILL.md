@@ -207,7 +207,7 @@ When the user wants to go back to a previous state. Restore is the inverse of Mo
 
 ```
 siyuan-sisyphus search query_sql --stmt "
-  SELECT hpath, ial, updated FROM blocks
+  SELECT id, hpath, ial, updated FROM blocks
   WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>'
     AND hpath LIKE '/_archives/%/archive-meta'
   ORDER BY updated DESC

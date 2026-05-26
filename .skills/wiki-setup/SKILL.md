@@ -254,7 +254,7 @@ Run a sanity check via `siyuan-sisyphus`:
 - [ ] For each category (`concepts`, `entities`, `skills`, `references`, `synthesis`, `journal`, `projects`, `_archives`, `_raw`, `_staging`):
 
   ```
-  siyuan-sisyphus search query_sql --stmt "SELECT hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/<cat>/%' LIMIT 1"
+  siyuan-sisyphus search query_sql --stmt "SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath LIKE '/<cat>/%' LIMIT 1"
   ```
   returns at least one row (the `_index` placeholder).
 - [ ] `.env` has both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` set (and the values match `~/.siyuan-wiki/config` if both exist).

@@ -95,7 +95,7 @@ Read the patch body via `fs read`, parse the `+`/`-` diff format, show a structu
 
 ```
 siyuan-sisyphus search query_sql --stmt "
-  SELECT updated, ial FROM blocks
+  SELECT id, updated, ial FROM blocks
   WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath = '/<category>/<slug>'
   LIMIT 1
 "

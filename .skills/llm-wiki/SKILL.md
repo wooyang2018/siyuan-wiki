@@ -205,7 +205,7 @@ Every read/write goes through one of these primitives. **No direct filesystem ac
 | `write_page(path, md, overwrite=true)` | Whole-page write/rewrite. `overwrite=true` replaces existing body while preserving the document node and title. **Does NOT auto-create missing parent documents** — write parents first if the subtree is new (see §11 Path Shape). | `fs write --path "/$SIYUAN_NOTEBOOK_NAME/<hpath>" --markdown "<md>" --overwrite` |
 | `append_block(path, md)` | Append one or more markdown blocks to an existing document | First `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `block append --parent-id <docId> --data-type markdown --data "<md>"` |
 | `list_pages(category?)` → rows | Enumerate documents (id, hpath, name, ial) without reading bodies | `search query_sql --stmt "SELECT id, hpath, name, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath LIKE '/<category>/%' LIMIT 500"`. **Every `query_sql` MUST include `box='$SIYUAN_NOTEBOOK_ID'`** — without it, SiYuan's permission filter strips the entire result set if any other open notebook lacks read permission. |
-| `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` |
+| `get_page_attrs(path)` → dict | Read all `custom-*` attributes of a document | `search query_sql --stmt "SELECT id, ial FROM blocks WHERE type='d' AND box='$SIYUAN_NOTEBOOK_ID' AND hpath='/<hpath>' LIMIT 1"` and parse the `custom-*` keys out of `ial` (the `id` column is mandatory per §13 note 9 — without it the row is silently dropped by the permission filter) |
 | `set_page_attrs(path, attrs)` | Write `custom-*` attributes (frontmatter mirror) | `document lookup --notebook "$SIYUAN_NOTEBOOK_ID" --hpath "/<hpath>"` to get the doc id, then `block set-attrs --id <id> --attrs '{"custom-title":"...","custom-tags":"a,b",...}'` |
 | `search_fulltext(query)` → hits | BM25-style full-text search across readable notebooks | `search fulltext --query "<text>"`. To restrict to the wiki notebook only, pass `--box "$SIYUAN_NOTEBOOK_ID"` if the CLI version supports it; otherwise post-filter results by `box` field. |
 | `query_sql(sql)` → rows | Arbitrary SELECT over the SiYuan block index. Always include `box='$SIYUAN_NOTEBOOK_ID'` and `LIMIT`. | `search query_sql --stmt "<sql>"` |
@@ -559,7 +559,41 @@ The retrieval-ladder above describes the *intended* cost model. Ten behaviours d
 
 8. **`hpath NOT LIKE '/_%'` returns an empty result instead of "all docs except those under `/_meta`, `/_raw`, etc.".** SQL `NOT LIKE` with a pattern starting with `/_` triggers the same conservative permission filter, possibly because of how SiYuan internally tags meta-paths. Workaround: pull the full `hpath`-list with `SELECT id, hpath FROM blocks WHERE type='d' AND box='<id>' LIMIT 5000` and filter `not hpath.startswith('/_')` on the client. Same workaround principle as bug 3 — when in doubt, pull and filter client-side.
 
-9. **Aggregate queries against `refs` table return `permission_filtered` unless scoped with `box='<notebook-id>'`.** `SELECT def_block_id, block_id FROM refs LIMIT 5` returns 0 rows with `Filtered Out Count: 3`. Adding `WHERE box='<notebook-id>'` restores results. This applies to every cross-table read (`refs`, `spans`, `assets`); always include `box=` even when the column seems redundant given the rest of the predicate.
+9. **The SELECT column list — not just the WHERE clause — gates the permission filter. Each table has an *identity column* that must appear in the projection for results to clear permission_filtered.** This is the most surprising deviation in the suite: adding `WHERE box='<notebook-id>'` is necessary but not sufficient. The permission layer binds each result row back to a notebook before returning it, and the binding is done by inspecting one specific column in the projected output. If that column is absent, the row is dropped (with `Filtered Out Count: N` in the metadata).
+
+   The identity column per table:
+
+   | Table | Identity column | Equivalent passes |
+   |---|---|---|
+   | `blocks` | `id` *or* `box` | `SELECT *`, `SELECT id, ...`, `SELECT box, hpath`, etc. |
+   | `refs` | `root_id` | `SELECT *`, `SELECT root_id, def_block_id, block_id`, etc. |
+   | `spans`, `assets` | (likely `root_id`; not yet verified) | `SELECT *` is always safe |
+
+   Concrete examples (verified end-to-end on `siyuan-sisyphus 0.1.13` against the hive-method notebook):
+
+   ```
+   # FAILS: hpath alone, no identity column
+   SELECT hpath FROM blocks WHERE box='<id>' AND type='d' LIMIT 3
+   # -> Filtered Out Count: 3, Total: 0
+
+   # WORKS: id present
+   SELECT id FROM blocks WHERE box='<id>' AND type='d' LIMIT 3
+
+   # WORKS: id + any other column
+   SELECT id, hpath, name FROM blocks WHERE box='<id>' AND type='d' LIMIT 3
+
+   # WORKS: box itself counts (it's the binding column)
+   SELECT box, hpath FROM blocks WHERE box='<id>' AND type='d' LIMIT 3
+
+   # FAILS on refs: no root_id
+   SELECT def_block_id, block_id FROM refs WHERE box='<id>' LIMIT 5
+   # -> Filtered Out Count: 5, Total: 0
+
+   # WORKS on refs: root_id included
+   SELECT def_block_id, block_id, root_id FROM refs WHERE box='<id>' LIMIT 5
+   ```
+
+   **Rules of thumb**: always include `id` in `blocks` projections, always include `root_id` in `refs` projections, and `SELECT *` is always safe (just verbose). The `WHERE box='<id>'` predicate is still required (without it the entire result set is dropped before even checking the identity column), but the column-list requirement is independent and additional.
 
 10. **New SiYuan notebooks are created with permission `r` (read-only), not `rw` or `rwd`.** `notebook create` returns success but `fs write` immediately fails with a permission error. The user must manually open the SiYuan desktop UI, right-click the notebook, and grant `rwd` (or at least `rw`) before any ingest skill can proceed. This is non-negotiable — there is no CLI affordance to elevate permissions. `wiki-setup` MUST stop after creating a fresh notebook and prompt the human to perform this step, then resume only after `notebook get-permissions --id <new-id>` confirms `rwd`.
 
