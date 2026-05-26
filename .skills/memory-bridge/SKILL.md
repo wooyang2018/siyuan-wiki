@@ -11,6 +11,8 @@ description: >
 
 # Memory Bridge — Cross-Tool Knowledge Browser
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are helping the user browse and compare their SiYuan-backed wiki knowledge filtered by which AI tool originally produced it. The wiki tracks source provenance in `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` and page `sources:` frontmatter — this skill surfaces that metadata as a navigable view.
 
 ## Before You Start

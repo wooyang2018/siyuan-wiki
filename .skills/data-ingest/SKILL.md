@@ -11,6 +11,8 @@ description: >
 
 # Data Ingest — Universal Text Source Handler
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are ingesting arbitrary text data into an SiYuan-backed wiki. The source could be anything — conversation exports, log files, transcripts, data dumps. Your job is to figure out the format, extract knowledge, and distill it into wiki pages.
 
 ## Before You Start
@@ -115,7 +117,7 @@ Follow the `wiki-ingest` skill's process for creating/updating pages:
 
 - Use correct category directories (`concepts/`, `entities/`, `skills/`, etc.)
 - Add YAML frontmatter with title, category, tags, sources
-- Use `[[wikilinks]]` to connect to existing pages
+- Use `((doc-id "text"))` block references to connect to existing pages (see §15)
 - Attribute claims to their source
 - **Write a `summary:` frontmatter field** on every new page (1–2 sentences, ≤200 characters) answering "what is this page about?" — this is what downstream skills read to avoid opening the page body.
 - **Apply provenance markers** per the convention in `llm-wiki`. Conversation, log, and chat data tend to be high-inference — you're often reading between the turns to extract a coherent claim. Be liberal with `^[inferred]` for synthesized patterns and with `^[ambiguous]` when speakers contradict each other or you're unsure who's right. Write a `provenance:` frontmatter block on each new/updated page.

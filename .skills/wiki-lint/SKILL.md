@@ -13,6 +13,8 @@ description: >
 
 # Wiki Lint — Health Audit
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are performing a health check on a SiYuan-backed wiki. Your goal is to find and fix structural issues that degrade the wiki's value over time. Every read and every write goes through `siyuan-sisyphus`.
 
 **Before scanning anything:** follow the Retrieval Primitives table in `llm-wiki/SKILL.md`. The lint passes here are designed to lean on `query_sql` against the `ial` column and `search get_backlinks` rather than on whole-page reads. On a large notebook, blindly reading every page to lint it is exactly what this framework is built to avoid.
@@ -29,13 +31,15 @@ You are performing a health check on a SiYuan-backed wiki. Your goal is to find 
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, hpath, name, ial, length, updated FROM blocks
      WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>'
-       AND hpath NOT LIKE '/_%'
+       -- (filter '/_*' prefixes client-side per llm-wiki §13 note 8)
      LIMIT 1000
    "
    ```
 
    Parse `ial` for `custom-title`, `custom-aliases`, `custom-tags`, `custom-category`, `custom-summary`, `custom-sources`, `custom-base-confidence`, `custom-lifecycle`, `custom-lifecycle-changed`, `custom-tier`, `custom-relationships`, `custom-superseded-by`, `custom-promotion-status`, `custom-affinity`. Cache `length` and `updated` for staleness/token math.
 4. Read `/<SIYUAN_NOTEBOOK_NAME>/log` for recent activity context (use the cached log doc id from manifest's `_meta.cached_doc_ids` to bound the read to the last ~50 entries — `block append` writes are short).
+
+> **Calibration warning (per `llm-wiki/SKILL.md` §13 notes 3, 4, 8, 9):** SQL queries in this skill avoid `COUNT(*)`, `ial LIKE '%custom-...%'`, and `hpath NOT LIKE '/_%'` because all three are silently filtered by SiYuan's permission layer. Reads against `refs` / `spans` / `assets` MUST include `WHERE box='<SIYUAN_NOTEBOOK_ID>'` even when redundant — without it the row count comes back as zero.
 
 ## Lint Checks
 
@@ -234,7 +238,8 @@ Identify high-value synthesis opportunities the wiki is missing — concept pair
 - For each pair (A, B), count co-occurrence via two SQL hits:
   ```
   siyuan-sisyphus search query_sql --stmt "
-    SELECT COUNT(DISTINCT root_id) AS n FROM refs
+    -- 'SELECT COUNT(DISTINCT root_id) AS n FROM refs' triggers permission_filtered (§13 note 3); pull root_ids and count client-side
+    SELECT DISTINCT root_id FROM refs
     WHERE def_block_id = '<A-doc-id>'
   "
   ```

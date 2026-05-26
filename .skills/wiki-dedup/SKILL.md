@@ -11,6 +11,8 @@ description: >
 
 # Wiki Dedup — Identity Resolution and Page-Level Deduplication
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are finding and merging wiki pages that cover the same concept under different names. This is a write-heavy, potentially destructive skill — page merges cannot be automatically undone. Work carefully and confirm before acting in merge mode.
 
 **Follow the Retrieval Primitives table in `llm-wiki/SKILL.md`.** The candidate-detection pass uses only frontmatter and titles (cheap). Only open full page bodies for confirmed candidate pairs.
@@ -204,7 +206,7 @@ Read both pages. Update the canonical page:
 ```markdown
 ---
 title: <secondary page title>
-redirects_to: "[[<canonical node_id>]]"
+redirects_to: "((<canonical-doc-id> \"<canonical title>\"))"
 aliases: [<secondary aliases>]
 category: <secondary category>
 tags: []
@@ -212,7 +214,7 @@ created: <secondary original created>
 updated: <ISO timestamp now>
 ---
 
-This page has been merged into [[<canonical page title>]].
+This page has been merged into ((<canonical-doc-id> "<canonical page title>")).
 ```
 
 The `redirects_to:` field tells any skill reading this page to follow the redirect rather than treat it as content.
@@ -231,10 +233,10 @@ For each backlink source page, edit one file at a time. **Use `fs replace` for t
 siyuan-sisyphus fs replace \
   --path "/<SIYUAN_NOTEBOOK_NAME>/<source-hpath>" \
   --old "[[<secondary-slug>]]" \
-  --new "[[<canonical-slug>]]"
+  --new "((<canonical-doc-id> \"<canonical title>\"))"
 ```
 
-Repeat for the aliased form `[[<secondary-slug>|display text]]` and, if `SIYUAN_LINK_FORMAT=markdown`, the bracket-link form `[text](../path/to/secondary)` → `[text](../path/to/canonical)`. (No `.md` suffix — SiYuan markdown links omit it.)
+Repeat for any aliased legacy `[[<secondary-slug>|display text]]` and, if any pages contain bracket-link form `[text](../path/to/secondary)`, replace with `((<canonical-doc-id> "display text"))`. Per §15 the canonical form is the block reference. Legacy `[[wikilink]]` and `[text](path)` forms appear only in pages that pre-date the SiYuan calibration; they were never functional graph edges, but rewriting them keeps the body consistent.
 
 **Safety rules:**
 - `fs replace` will fail loudly if the `--old` string isn't found exactly once; use that as the dry-run signal. If it's needed in a code block too, use a longer surrounding context in `--old` to disambiguate.

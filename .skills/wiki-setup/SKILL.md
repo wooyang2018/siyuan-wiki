@@ -73,6 +73,13 @@ Use the JSON list from Step 0 to find the target notebook by name (case-sensitiv
 
   The CLI returns the new id in its output; capture it and write both `SIYUAN_NOTEBOOK_ID` and `SIYUAN_NOTEBOOK_NAME` to `.env` and `~/.siyuan-wiki/config` immediately. Newly created notebooks may take a brief indexing delay (a few seconds) before `document lookup` and `query_sql` can see documents written into them — the rest of this skill tolerates that lag by reading-by-path right after every write rather than searching for it.
 
+  **Hard blocker — manual permission elevation required (per `llm-wiki/SKILL.md` §13 calibration note 10).** Newly created notebooks are returned with permission `r` (read-only). `notebook create` succeeds, but the very next `fs write` will fail with a permission error until a human opens the SiYuan desktop UI, right-clicks the notebook, and grants `rwd`. There is no CLI affordance to elevate. After running `notebook create`, this skill MUST:
+
+  1. Verify the new permission level: `siyuan-sisyphus notebook get-permissions --id "<new-id>"`.
+  2. If the result is anything other than `rwd`, **stop and prompt the human verbatim**:
+     > Notebook `<name>` was created (id `<new-id>`) but its permission is `<r|rw>`. Please open the SiYuan desktop UI, right-click the notebook in the sidebar, choose "Permissions" (权限), and set it to `rwd` (read + write + delete). Then reply "可以了" / "ok" so I can resume.
+  3. Wait for an affirmative reply, then re-run `notebook get-permissions` to confirm `rwd` before proceeding to Step 3. Do **not** silently retry writes during the wait — if the user replies before granting permission, the skeleton creation will fail mid-stream and require manual cleanup.
+
 Do not silently create notebooks — always confirm.
 
 ## Step 3: Create the Subtree Skeleton

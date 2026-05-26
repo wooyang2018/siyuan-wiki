@@ -14,11 +14,13 @@ description: >
 
 # wiki-ingest — Document Distillation
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are ingesting source documents into a SiYuan-backed wiki. Your job is not to summarize — it is to **distill and integrate** knowledge across the entire wiki. Every wiki write goes through `siyuan-sisyphus`.
 
 ## Before You Start
 
-1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_SOURCES_DIR`, `SIYUAN_LINK_FORMAT` (default `wikilink`), `SIYUAN_RAW_DIR` (default `_raw`), and `WIKI_STAGED_WRITES`. Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure or if the permission level is not `rwd` (this is a write-class skill — do NOT silently fall back to filesystem writes; that would create files outside the notebook).
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_SOURCES_DIR`, `SIYUAN_LINK_FORMAT` (informational only — body links are always block references; see §15), `SIYUAN_RAW_DIR` (default `_raw`), and `WIKI_STAGED_WRITES`. Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure or if the permission level is not `rwd` (this is a write-class skill — do NOT silently fall back to filesystem writes; that would create files outside the notebook).
 2. **Check `WIKI_STAGED_WRITES`** — if `true`, all new and updated category pages go to `/<notebook>/_staging/<category>/<slug>` instead of their final hpath. Tell the user at the start: "Staged writes mode is enabled — pages will land in `_staging/` for your review. Run `/wiki-stage-commit` when ready to promote."
 3. **Read the manifest** to know what's already been ingested:
    ```
@@ -158,7 +160,7 @@ For each row, parse `ial` to get `custom-summary`, `custom-tier`, `custom-tags`,
 
 For each page in your plan:
 - **Existing?** What new information does this source add?
-- **New?** Which category does it belong in? What `[[wikilinks]]` should connect it to existing pages?
+- **New?** Which category does it belong in? What block references `((id "text"))` should connect it to existing pages? (See §15.)
 
 **Apply tier-aware filtering** (see `llm-wiki/SKILL.md` §12):
 
@@ -206,16 +208,22 @@ For each page in your plan:
 
 #### Writing a new page
 
-Build the body using the page template from `llm-wiki/SKILL.md` §8. Then:
+Build the body using the page template from `llm-wiki/SKILL.md` §8. **Per §13 calibration notes 5+6 the body must be content only — drop the YAML frontmatter `---` block AND any leading `# Title` line.** SiYuan auto-generates both from the document name, so writing them in the body produces the doubled-frontmatter / doubled-H1 disaster we hit in the hive-method e2e run.
+
+When ingesting external markdown that ships with its own H1 / frontmatter, regex-strip them before the write:
+- Frontmatter: drop everything from the first `^---$` line through the matching closing `^---$` line (only when the file actually starts with `---`).
+- Leading H1: drop the first `^#\s+.+$` line that appears before any non-heading prose.
+
+Then:
 
 ```
 siyuan-sisyphus fs write \
   --path "/<SIYUAN_NOTEBOOK_NAME>/<category>/<slug>" \
-  --markdown "<full body including YAML frontmatter>" \
+  --markdown "<body content — no frontmatter, no leading # H1>" \
   --overwrite
 ```
 
-`--overwrite` is safe for new pages too — `fs write` creates the document if missing and rewrites the body if present. Use `--overwrite` consistently to avoid the "exists vs missing" branch.
+`--overwrite` is safe for new pages too — `fs write` creates the document if missing and rewrites the body if present. Use `--overwrite` consistently to avoid the "exists vs missing" branch. Note that `fs write` does **not** auto-create missing parent documents (per §13 / the wiki-setup notes); ensure the parent category doc exists first.
 
 Mirror the frontmatter into custom attributes:
 
@@ -245,7 +253,7 @@ Apply provenance markers inline in the body per `llm-wiki/SKILL.md` §9:
 
 After writing, count rough fractions and include them in the YAML `provenance:` block (extracted/inferred/ambiguous summing to ~1.0). Mirror the rolled-up extracted ratio as `custom-provenance-extracted` so `wiki-lint` can flag drift via SQL.
 
-Add at least 2–3 `[[wikilinks]]` to existing pages in the body. SiYuan parses these natively and the backlink index updates server-side.
+Add at least 2–3 `((doc-id "display text"))` block references to existing pages in the body. **SiYuan does not parse `[[wikilink]]` markdown** (per `llm-wiki/SKILL.md` §13 note 7 / §15) — only block references populate `refs` and the backlink index. Resolve target doc ids via a one-shot registry query at the top of the run: `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`.
 
 #### Updating an existing page
 
@@ -265,10 +273,12 @@ Add at least 2–3 `[[wikilinks]]` to existing pages in the body. SiYuan parses 
 If Step 2 identified typed relationships, add a `relationships:` block to the YAML (see `llm-wiki/SKILL.md` §10). Only add entries where the source text makes the direction and type unambiguous; otherwise use `related_to` or omit. Example:
 
 ```yaml
+# (relationships are mirrored into custom-relationships only — no in-body YAML;
+# but for the conceptual model, each entry pairs a target doc id with a type)
 relationships:
-  - target: "[[concepts/attention-mechanism]]"
+  - target: "((<doc-id-of-attention-mechanism> \"attention mechanism\"))"
     type: uses
-  - target: "[[concepts/lstm]]"
+  - target: "((<doc-id-of-lstm> \"LSTM\"))"
     type: contradicts
 ```
 
@@ -296,9 +306,9 @@ Write a `summary:` (1–2 sentences, ≤200 chars) on every new page and rewrite
 
 ### Step 6: Update Cross-References
 
-After writing pages, check that wikilinks work in both directions. SiYuan's backlink index handles "if page A links to page B, B's backlinks include A" automatically — you don't need to write reciprocal links by hand. But you should still consider whether B's body should mention A in a "Related" section to make the relationship visible to readers.
+After writing pages, check that block references work in both directions. SiYuan's backlink index handles "if page A references page B, B's backlinks include A" automatically — you don't need to write reciprocal references by hand. But you should still consider whether B's body should mention A in a "Related" section to make the relationship visible to readers.
 
-To verify a wikilink resolves:
+To verify a block reference resolves:
 
 ```
 siyuan-sisyphus document lookup --notebook "<SIYUAN_NOTEBOOK_ID>" --hpath "/<target-hpath>"
@@ -386,7 +396,7 @@ Hold the manifest, index, log, hot writes (Step 7) until **the entire batch is d
 After ingesting, verify:
 
 - [ ] Every new page has YAML frontmatter with title, category, tags, sources, summary, base_confidence, lifecycle, lifecycle_changed, tier, created, updated.
-- [ ] Every new page has at least 2 `[[wikilinks]]` to existing pages.
+- [ ] Every new page has at least 2 `((doc-id "text"))` block references to existing pages.
 - [ ] Every new page has matching `custom-*` attributes (`block set-attrs` ran successfully).
 - [ ] No orphaned pages — verify with `search get_backlinks --id <id>` for each new doc.
 - [ ] `/<notebook>/index` reflects all changes.
@@ -404,7 +414,7 @@ After ingesting, verify:
 - "Glob the vault for existing pages" is replaced by `query_sql` against the block index — one query for an arbitrary number of candidate hpaths.
 - Append-mode hash check is unchanged: SHA-256 over the source file on the local filesystem. The wiki side is a different concern (the page body in SiYuan).
 - Multi-line writes always go through `fs write --overwrite` (whole page) or `block append --data-type markdown` (incremental log entries). Never `block update` with multi-line data — the CLI's own guidance flags it as a known truncation hazard.
-- Eventual consistency: right after `fs write`, do not trust `search fulltext` to find the new content. The "verify each new page has wikilinks" check at the end of the batch is fine because SiYuan's backlink index updates synchronously when documents are written, but the full-text snippet index can lag a few seconds.
+- Eventual consistency: right after `fs write`, do not trust `search fulltext` to find the new content. The "verify each new page has block references" check at the end of the batch is fine because the `refs` table and `search get_backlinks` update synchronously when documents are written, but the full-text snippet index can lag a few seconds.
 
 ## Reference
 

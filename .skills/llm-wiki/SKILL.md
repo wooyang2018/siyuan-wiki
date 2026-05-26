@@ -538,7 +538,7 @@ Skills that consume this table: `wiki-query`, `cross-linker`, `wiki-lint`, `wiki
 
 ### Calibration Notes — `siyuan-sisyphus 0.1.13` Reality
 
-The retrieval-ladder above describes the *intended* cost model. Five behaviours discovered through end-to-end testing on `siyuan-sisyphus 0.1.13` deviate from naive expectation, and every skill in this framework must work around them:
+The retrieval-ladder above describes the *intended* cost model. Ten behaviours discovered through end-to-end testing on `siyuan-sisyphus 0.1.13` (a hive-method notebook with 16 ingested pages plus a cross-linker pass) deviate from naive expectation, and every skill in this framework must work around them:
 
 1. **`document set-attr` does NOT write `custom-*` attributes.** Despite the name and the example shown by `siyuan-sisyphus help document set-attr` (`--attrs-json '{"custom-mcp":"demo"}'`), the actual implementation rejects every attribute except `icon` and `cover` with `validation_error: Provide at least one of attrs.icon or attrs.cover`. To write `custom-*` document-level attributes (the entire frontmatter mirroring story), use **`block set-attrs --id <doc-id> --attrs '{...}'`** instead. `block set-attrs` accepts arbitrary `custom-*` keys without complaint and they appear correctly in `block get-attrs` and `block info` output.
 
@@ -554,7 +554,16 @@ The retrieval-ladder above describes the *intended* cost model. Five behaviours 
 
    Combined with bug 5: write-class skills should **not** include a YAML frontmatter `---` block in the body either. Frontmatter mirroring is done entirely through `block set-attrs --id <doc-id> --attrs '{"custom-title":"...","custom-tags":"...",...}'`, not in-body. Pages that need a human-readable summary line should put it as the first paragraph of the body (with no leading `#` and no leading `---`).
 
-These five CLI behaviours plus the SiYuan auto-title combine into one hard rule for write-class skills: **the canonical "two-call write pattern" is `fs write --overwrite` (body only — no frontmatter, no leading H1) followed by `block set-attrs` (not `document set-attr`) for all metadata**, and the canonical "tiered retrieval" pass is `query_sql` for hpath-shaped filters plus `block get-attrs` for per-doc attribute reads (not a single `query_sql ... WHERE ial LIKE ...`).
+
+7. **SiYuan does NOT parse `[[wikilink]]` markdown — only block references `((doc-id "anchor text"))` show up as edges.** Despite the historical assumption that SiYuan recognises `[[hpath/to/page]]` natively, end-to-end testing showed `[[...]]` written into a page body never appears in `search get_backlinks`, never populates the SQL `refs` table, and never draws an edge in the global graph view. The only syntax that produces a real edge is the SiYuan native block reference: `((<20-char-doc-id> "display text"))` (parens-paren, doc id, double-quoted display text, paren-parens). Write-class skills that build the knowledge graph (`cross-linker`, `wiki-ingest` typed-relationship section, anything mirroring `relationships:` frontmatter into body links) MUST emit `((id "text"))` form. Display text is mandatory — without it the editor shows the raw id. The doc id comes from the registry built at the start of the run (`SELECT id, hpath FROM blocks WHERE type='d' AND box='<id>'`).
+
+8. **`hpath NOT LIKE '/_%'` returns an empty result instead of "all docs except those under `/_meta`, `/_raw`, etc.".** SQL `NOT LIKE` with a pattern starting with `/_` triggers the same conservative permission filter, possibly because of how SiYuan internally tags meta-paths. Workaround: pull the full `hpath`-list with `SELECT id, hpath FROM blocks WHERE type='d' AND box='<id>' LIMIT 5000` and filter `not hpath.startswith('/_')` on the client. Same workaround principle as bug 3 — when in doubt, pull and filter client-side.
+
+9. **Aggregate queries against `refs` table return `permission_filtered` unless scoped with `box='<notebook-id>'`.** `SELECT def_block_id, block_id FROM refs LIMIT 5` returns 0 rows with `Filtered Out Count: 3`. Adding `WHERE box='<notebook-id>'` restores results. This applies to every cross-table read (`refs`, `spans`, `assets`); always include `box=` even when the column seems redundant given the rest of the predicate.
+
+10. **New SiYuan notebooks are created with permission `r` (read-only), not `rw` or `rwd`.** `notebook create` returns success but `fs write` immediately fails with a permission error. The user must manually open the SiYuan desktop UI, right-click the notebook, and grant `rwd` (or at least `rw`) before any ingest skill can proceed. This is non-negotiable — there is no CLI affordance to elevate permissions. `wiki-setup` MUST stop after creating a fresh notebook and prompt the human to perform this step, then resume only after `notebook get-permissions --id <new-id>` confirms `rwd`.
+
+These ten CLI / engine behaviours combine into three hard rules for write-class skills: **(a) the canonical "two-call write pattern" is `fs write --overwrite` (body only — no frontmatter, no leading H1) followed by `block set-attrs` (not `document set-attr`) for all metadata**; **(b) the canonical "tiered retrieval" pass is `query_sql ... WHERE box='<id>'` for hpath-shaped filters plus `block get-attrs` for per-doc attribute reads (never a single `query_sql ... WHERE ial LIKE ...`, never `NOT LIKE '/_%'`, never `COUNT(*)`)**; and **(c) all knowledge-graph edges between wiki pages are written as `((doc-id "display text"))` block references, never as `[[wikilink]]` — only the former produces real `refs`-table rows and graph-view edges**.
 
 ## 14. Core Principles
 
@@ -568,29 +577,32 @@ These five CLI behaviours plus the SiYuan auto-title combine into one hard rule 
 
 ## 15. Link Format
 
-All internal links between wiki pages are controlled by `SIYUAN_LINK_FORMAT` from the resolved config (default: `wikilink`).
+All internal links between wiki pages are written as **SiYuan native block references**:
 
-| Setting | Syntax | Example |
-|---|---|---|
-| `wikilink` *(default)* | `[[hpath/to/page]]` or `[[hpath/to/page\|display text]]` | `[[concepts/foo\|foo]]` |
-| `markdown` | `[display text](relative/path)` | `[foo](../concepts/foo)` |
+```
+((<20-char-doc-id> "display text"))
+```
 
-SiYuan parses `[[wikilink]]` markdown natively; the link target is resolved by hpath. No `.md` extension because SiYuan documents are not files on disk.
+Example: `((20260525220644-9rpxnqo "git-ai 技术全景"))`.
 
-When `SIYUAN_LINK_FORMAT=markdown`:
-1. Compute the path from the **current document's hpath** to the **target document's hpath** using `..` to climb up as needed.
-2. Use the page title or a natural phrase as display text.
-3. Do **not** include `.md` — SiYuan documents have no file extension at the markdown layer.
+This is the only syntax that produces a real edge: it populates the SQL `refs` table, shows up in `search get_backlinks --id <id>`, and draws a line in the SiYuan global relation graph. Plain markdown `[[wikilink]]` is *not* parsed by SiYuan despite being a common assumption — see §13 calibration note 7.
 
-| Current hpath | Target hpath | Relative link |
-|---|---|---|
-| `/<notebook>/index` | `/<notebook>/concepts/foo` | `[foo](concepts/foo)` |
-| `/<notebook>/concepts/foo` | `/<notebook>/entities/bar` | `[bar](../entities/bar)` |
-| `/<notebook>/projects/my-project/my-project` | `/<notebook>/concepts/foo` | `[foo](../../concepts/foo)` |
+Resolving the doc id:
 
-**Scope:** this setting affects only newly written or updated links. Existing notebook content is never automatically migrated — users who want to convert old links can run the `cross-linker` or `wiki-lint` skill.
+1. At the start of any link-writing pass, build a registry: `siyuan-sisyphus search query_sql --sql "SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000"`.
+2. Map `hpath` → `id` once. Reuse the map for every replacement.
+3. The display text is whatever phrase you want to render in the body — typically the page title or the surface form of the linked term as it appears in context.
 
-Every write skill reads `SIYUAN_LINK_FORMAT` from config before generating links and applies the correct format.
+The legacy `SIYUAN_LINK_FORMAT` config knob (`wikilink` / `markdown`) is now informational only — both values map to the same block-reference output. Skills should still read the value (so future reactivation is cheap) but never branch on it for body content. The `relationships:` frontmatter section in front-matter mirroring also uses the block-reference form: `target: ((20260525220644-9rpxnqo "git-ai 技术全景"))`.
+
+`fs read` returns the raw `((id "text"))` syntax verbatim, so regex-based scanners (in `cross-linker`, `wiki-lint`, `wiki-status`) extract outgoing links with the pattern `\(\(([0-9]{14}-[a-z0-9]{7})\s+"([^"]+)"\)\)`.
+
+When you need to insert a link into existing prose:
+
+- Tokenise the body, mask out fenced code blocks (`\`\`\`...\`\`\``) and inline code (`` `...` ``) so that anchor matching never replaces inside code.
+- Find the first natural-language occurrence of the anchor phrase (or one of its aliases — see `cross-linker`'s `ALIAS_MAP` mechanism).
+- Apply replacements right-to-left so that earlier positions are not invalidated by length deltas from later inserts.
+- Cap each page at a small number of links (default: 8–10) to prevent visual noise, and dedupe by target id (one link per target per page is enough; the graph edge counts once regardless).
 
 ## 16. Config Resolution Protocol
 

@@ -10,6 +10,8 @@ description: >
 
 # Ingest URL — Web Page Distillation
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are fetching a web page and distilling its content into an SiYuan-backed wiki page. Where the page lands depends on whether you can detect a current project — if yes, it goes straight into that project's folder; if not, it goes to `misc/` and is promoted later based on connection affinity.
 
 ## Content Trust Boundary
@@ -226,10 +228,10 @@ Then write the body (same for both modes):
 
 - `## Overview` — 2–4 sentence summary of what the page covers
 - `## Key Points` — bulleted list of main claims/findings, with provenance markers
-- `## Concepts` — wikilinks to related concept pages (`[[concepts/...]]`); create minimal stubs for important ones that don't exist yet
-- `## Entities` — wikilinks to entity pages (`[[entities/...]]`) for people, tools, orgs mentioned
+- `## Concepts` — block references to related concept pages (`((<doc-id> "<concept name>"))`); create minimal stubs for important ones that don't exist yet, then resolve their ids in the registry
+- `## Entities` — block references to entity pages (`((<doc-id> "<entity name>"))`) for people, tools, orgs mentioned
 - `## Open Questions` — questions the source raises (omit section if none)
-- `## Related` — wikilinks to any existing wiki pages this connects to; in project mode, always include a link back to `[[projects/<project-name>/<project-name>]]`
+- `## Related` — block references to any existing wiki pages this connects to; in project mode, always include a back-reference to the project's index page
 
 Apply `visibility/internal` or `visibility/pii` tags if the content warrants them. When in doubt, omit.
 
@@ -239,7 +241,7 @@ Apply `visibility/internal` or `visibility/pii` tags if the content warrants the
 
 Skip this step entirely if in project mode.
 
-After writing the page, scan every `[[wikilink]]` you placed. For each linked page:
+After writing the page, scan every block reference you placed. For each linked page:
 1. Check if it lives under `projects/<project-name>/`
 2. Check if it has a `project:` frontmatter field
 3. If either is true, increment that project's affinity score

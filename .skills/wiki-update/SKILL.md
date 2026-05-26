@@ -10,6 +10,8 @@ description: >
 
 # Wiki Update — Sync Any Project to Your Wiki
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are distilling knowledge from the current project into the user's SiYuan-backed wiki. This skill works from any project directory, not just the siyuan-wiki repo. All wiki writes go through `siyuan-sisyphus`; never touch the SiYuan workspace directly on disk.
 
 ## Before You Start
@@ -135,7 +137,7 @@ updated: <TIMESTAMP>
 - A fact the codebase or a doc actually states.
 - A reason the design works this way. ^[inferred]
 
-Use [[wikilinks]] to connect to other pages.
+Use `((doc-id "display text"))` block references to connect to other pages (see §15).
 ```
 
 Use folded scalar syntax (`title: >-`, `summary: >-`) to keep frontmatter parser-safe across punctuation (`:`, `#`, quotes) without escaping rules. Indent the value by two spaces under the folded marker.
@@ -200,8 +202,8 @@ The `document lookup → set-attr` pair is run once per page-write. Cache the do
 
 After creating/updating pages:
 
-- Add `[[wikilink]]` markdown from new pages to existing related pages (SiYuan parses `[[X]]` natively when the link target document exists).
-- Add `[[wikilink]]` markdown from existing pages back to the new ones where relevant. Update each parent via `fs write --overwrite` with the merged body — `block update` truncates multi-line markdown.
+- Add `((doc-id "text"))` block references from new pages to existing related pages (per §13 note 7, `[[X]]` is NOT parsed by SiYuan).
+- Add `((doc-id "text"))` block references from existing pages back to the new ones where relevant. Update each parent via `fs write --overwrite` with the merged body — `block update` truncates multi-line markdown.
 - Link the project overview to all project-specific pages and relevant global pages.
 
 You don't need to maintain a reciprocal-link store; SiYuan's backlink index is server-maintained and queryable via `search get_backlinks --id <doc-id> --mode both`.

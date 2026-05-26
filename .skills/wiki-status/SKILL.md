@@ -15,6 +15,8 @@ description: >
 
 # wiki-status — Audit & Delta
 
+> **Link format (per `llm-wiki/SKILL.md` §15 + §13 calibration note 7):** all internal links between wiki pages — body text, `## Related` lists, `relationships:` mirrors, `redirects_to`, dashboards, anything — are emitted as SiYuan native block references `((<doc-id> "display text"))`. SiYuan does **not** parse `[[wikilink]]` markdown; only block references populate the `refs` table, the backlink index, and the global graph view. Resolve doc ids once via `SELECT id, hpath FROM blocks WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' LIMIT 5000`. The legacy `[[...]]` notation that appears in some examples below is shorthand for the same target — when you actually emit text, write `((id "text"))`.
+
 You are computing the current state of the wiki: what's been ingested, what's new since last ingest, and what the delta looks like. This helps the user decide whether to append (ingest the delta) or rebuild (archive and reprocess everything).
 
 This skill is **read-only** — it never writes wiki content. The single exception is insights mode, which writes `/<notebook>/_insights` (a regenerable analysis document).
@@ -83,6 +85,8 @@ The manifest lives at `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`. Body shape (JSON
 
 Note that `pages_created` / `pages_updated` are now hpath strings (no `.md` suffix), reflecting the SiYuan document tree.
 
+> **Calibration warning (per `llm-wiki/SKILL.md` §13 notes 3, 4, 8, 9):** every SQL in this skill avoids `SELECT COUNT(*)`, `WHERE ial LIKE '%custom-...%'`, and `WHERE hpath NOT LIKE '/_%'` because all three are silently filtered by SiYuan's permission layer. Pull rows with `SELECT id, hpath FROM blocks WHERE box='<id>' LIMIT 5000`, then aggregate / filter on the client side. Reads against the `refs` table must include `WHERE box='<id>'` even when the rest of the predicate seems sufficient.
+
 ## Step 1: Scan Current Sources
 
 Build an inventory of everything available to ingest right now. **Sources still live on the filesystem — only the wiki itself is in SiYuan.** So this step still uses `Glob`/`Read` against the local filesystem.
@@ -137,7 +141,7 @@ For Claude history specifically, also compute new projects, new conversations wi
 # Step A: registry (no aggregates, no ial in SELECT or WHERE)
 siyuan-sisyphus search query_sql --stmt "
   SELECT id, hpath, updated FROM blocks
-  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+  WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' -- (filter '/_*' prefixes client-side; SQL NOT LIKE '/_%' is silently empty per llm-wiki §13 note 8)
   LIMIT 1000
 " --json
 
@@ -232,7 +236,7 @@ After building the status summary:
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, hpath, length FROM blocks
-     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' -- (filter '/_*' prefixes client-side; SQL NOT LIKE '/_%' is silently empty per llm-wiki §13 note 8)
      LIMIT 1000
    "
    ```
@@ -273,7 +277,7 @@ Replace the old single-line Recommendation with a ranked **What to Do Next** sec
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, hpath, updated FROM blocks
-     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' -- (filter '/_*' prefixes client-side; SQL NOT LIKE '/_%' is silently empty per llm-wiki §13 note 8)
        AND updated < strftime('%Y%m%d%H%M%S', 'now', '-90 days')
      LIMIT 200
    "
@@ -320,7 +324,7 @@ Where the delta report tells the user what's pending, insights mode tells them w
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, hpath, name, ial FROM blocks
-     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' -- (filter '/_*' prefixes client-side; SQL NOT LIKE '/_%' is silently empty per llm-wiki §13 note 8)
      LIMIT 5000
    "
    ```
@@ -341,7 +345,7 @@ Where the delta report tells the user what's pending, insights mode tells them w
    ```
    siyuan-sisyphus search query_sql --stmt "
      SELECT id, markdown FROM blocks
-     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' AND hpath NOT LIKE '/_%'
+     WHERE type='d' AND box='<SIYUAN_NOTEBOOK_ID>' -- (filter '/_*' prefixes client-side; SQL NOT LIKE '/_%' is silently empty per llm-wiki §13 note 8)
      LIMIT 5000
    "
    ```
