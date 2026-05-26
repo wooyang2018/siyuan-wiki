@@ -131,12 +131,39 @@ esac
 
 **On macOS (launchd):**
 
+Render the LaunchAgent plist inline and load it. There is no template file in the repo — the plist is generated on the fly so that `$SIYUAN_WIKI_REPO`, `$HOME`, and the log paths bake in correctly without a sed pass.
+
 ```bash
-sed "s|SIYUAN_WIKI_REPO|$SIYUAN_WIKI_REPO|g" \
-  "$SIYUAN_WIKI_REPO/scripts/com.siyuan-wiki.daily-update.plist" \
-  > "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
-launchctl load "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
+PLIST="$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.siyuan-wiki/state"
+cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.siyuan-wiki.daily-update</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>$SIYUAN_WIKI_REPO/scripts/daily-update.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>9</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>$HOME/.siyuan-wiki/state/daily-update.log</string>
+  <key>StandardErrorPath</key><string>$HOME/.siyuan-wiki/state/daily-update.err</string>
+</dict>
+</plist>
+EOF
+launchctl unload "$PLIST" 2>/dev/null || true
+launchctl load "$PLIST"
 ```
+
+`RunAtLoad` is `true` so the first install (or any subsequent reload) refreshes state immediately without waiting until the next 09:00.
 
 **On Linux with systemd (user instance):**
 
