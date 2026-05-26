@@ -13,7 +13,6 @@
 #   5. Symlinks .skills/* into each agent's expected skills directory:
 #      Project-local:
 #        - .claude/skills/        (Claude Code)
-#        - .cursor/skills/        (Cursor)
 #        - .windsurf/skills/      (Windsurf)
 #        - .agents/skills/        (AGENTS.md-aware agents, generic)
 #      Global:
@@ -271,7 +270,6 @@ echo "✅  .hermes.md → AGENTS.md"
 # for skills scoped to this repo.
 AGENT_DIRS=(
   ".claude/skills"
-  ".cursor/skills"
   ".windsurf/skills"
   ".agents/skills"
 )
@@ -305,7 +303,7 @@ echo " Backend:         SiYuan (via siyuan-sisyphus)"
 echo " Notebook id:     ${NOTEBOOK_ID:-<unset — re-run after notebook is created>}"
 echo " Notebook name:   ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
 echo " Skills found:    $SKILL_COUNT"
-echo " Agents ready:    Claude Code, Cursor, Windsurf, Gemini CLI,"
+echo " Agents ready:    Claude Code, Windsurf, Gemini CLI,"
 echo "                  Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid,"
 echo "                  Trae, Trae CN, GitHub Copilot CLI"
 echo ""
@@ -314,7 +312,6 @@ echo "   CLAUDE.md                            → Claude Code"
 echo "   GEMINI.md                            → Gemini CLI"
 echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae, Hermes"
 echo "   .hermes.md                           → Hermes (symlink → AGENTS.md)"
-echo "   .cursor/rules/siyuan-wiki.mdc        → Cursor (alwaysApply)"
 echo "   .windsurf/rules/siyuan-wiki.md       → Windsurf (always-on)"
 echo ""
 echo " Next steps:"

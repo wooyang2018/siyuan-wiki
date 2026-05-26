@@ -6,7 +6,7 @@ Instead of asking an LLM the same questions over and over (or doing RAG every ti
 
 This is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki) with the storage backend swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the [`siyuan-sisyphus`](https://github.com/) CLI). The skill workflow is identical; the writes go into a SiYuan notebook. See `AGENTS.md` for the storage constitution and `siyuan-wiki-migration-plan.md` for the migration history.
 
-The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Cursor, Windsurf, Pi, Codex, Gemini CLI, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
+The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Pi, Codex, Gemini CLI, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ Open the project in your agent and say **"set up my wiki"**. That's it.
 
 ## Agent Compatibility
 
-Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Cursor, Windsurf, Pi, Codex, Gemini CLI, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
+Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Pi, Codex, Gemini CLI, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
 
 <details>
 <summary><b>Supported agents and manual setup instructions</b></summary>
@@ -44,7 +44,6 @@ Works with **any AI coding agent** that can read files and shell out to a CLI �
 | Agent | Bootstrap | Skills Directory | Slash Commands |
 |---|---|---|---|
 | **[Claude Code](https://claude.ai/code)** | `CLAUDE.md` | `.claude/skills/` + `~/.claude/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
-| **[Cursor](https://cursor.com)** | `.cursor/rules/siyuan-wiki.mdc` | `.cursor/skills/` | ✅ `/wiki-ingest`, `/wiki-status`, etc. |
 | **[Windsurf](https://windsurf.com)** | `.windsurf/rules/siyuan-wiki.md` | `.windsurf/skills/` | ✅ via Cascade |
 | **[Codex (OpenAI)](https://openai.com/codex)** | `AGENTS.md` | `~/.codex/skills/` | `$wiki-ingest` (Codex uses `$`) |
 | **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** | `GEMINI.md` | `~/.gemini/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
@@ -174,7 +173,7 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | `wiki-switch`           | Switch between multiple notebook configs         | `/wiki-switch`           |
 | `skill-creator`         | Create new skills                                | `/skill-creator`         |
 
-> **Note:** Slash commands (`/skill-name`) work in Claude Code, Cursor, and Windsurf. In other agents, just describe what you want and the agent will find the right skill.
+> **Note:** Slash commands (`/skill-name`) work in Claude Code and Windsurf. In other agents, just describe what you want and the agent will find the right skill.
 
 ## Project Structure
 
@@ -190,11 +189,9 @@ siyuan-wiki/
 ├── GEMINI.md                         # Bootstrap → Gemini CLI (→ AGENTS.md)
 ├── AGENTS.md                         # Bootstrap → Codex, OpenCode, Aider, Droid, Trae, Hermes, OpenClaw, Kilocode + storage constitution
 ├── .hermes.md                        # Bootstrap → Hermes (symlink → AGENTS.md)
-├── .cursor/rules/siyuan-wiki.mdc     # Always-on → Cursor (alwaysApply: true)
 ├── .windsurf/rules/siyuan-wiki.md    # Always-on → Windsurf
 │
 ├── .claude/skills/   → symlinks to .skills/*  (created by setup.sh)
-├── .cursor/skills/   → symlinks to .skills/*  (created by setup.sh)
 ├── .windsurf/skills/ → symlinks to .skills/*  (created by setup.sh)
 ├── .agents/skills/   → symlinks to .skills/*  (created by setup.sh)
 │

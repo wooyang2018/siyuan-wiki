@@ -1,10 +1,10 @@
 # Setup
 
-A skill-based framework for AI coding agents — Claude Code, Cursor, Windsurf, Gemini CLI, Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae / Trae CN, GitHub Copilot CLI — to build and maintain a knowledge base inside a **SiYuan notebook** using Karpathy's LLM Wiki pattern.
+A skill-based framework for AI coding agents — Claude Code, Windsurf, Gemini CLI, Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae / Trae CN, GitHub Copilot CLI — to build and maintain a knowledge base inside a **SiYuan notebook** using Karpathy's LLM Wiki pattern.
 
 This project is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki). The skill workflow is identical; the storage backend is swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the `siyuan-sisyphus` CLI). All path-shaped concepts (vault path, sources dir) become SiYuan-native concepts (notebook name, document hpaths). See `AGENTS.md` for the storage constitution and `.skills/llm-wiki/SKILL.md` for the primitive table.
 
-> Running `bash setup.sh` wires up every supported agent: project-local skill symlinks (`.claude/skills/`, `.cursor/skills/`, `.windsurf/skills/`, `.agents/skills/`), global symlinks (`~/.claude/skills/`, `~/.gemini/skills/`, `~/.codex/skills/`, `~/.hermes/skills/`, `~/.openclaw/skills/`, `~/.copilot/skills/`, `~/.trae/skills/`, `~/.trae-cn/skills/`, `~/.agents/skills/`), and always-on rule files (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.hermes.md`, `.cursor/rules/…`, `.windsurf/rules/…`). See the [Agent Compatibility table in README.md](README.md#agent-compatibility) for the full matrix.
+> Running `bash setup.sh` wires up every supported agent: project-local skill symlinks (`.claude/skills/`, `.windsurf/skills/`, `.agents/skills/`), global symlinks (`~/.claude/skills/`, `~/.gemini/skills/`, `~/.codex/skills/`, `~/.hermes/skills/`, `~/.openclaw/skills/`, `~/.copilot/skills/`, `~/.trae/skills/`, `~/.trae-cn/skills/`, `~/.agents/skills/`), and always-on rule files (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.hermes.md`, `.windsurf/rules/…`). See the [Agent Compatibility table in README.md](README.md#agent-compatibility) for the full matrix.
 
 ## Prerequisites
 
