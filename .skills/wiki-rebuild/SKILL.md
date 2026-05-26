@@ -178,7 +178,7 @@ The cached doc ids are reset because `/index`, `/log`, `/hot`, `/_meta/manifest`
 Write `/<SIYUAN_NOTEBOOK_NAME>/_archives/<TS>/archive-meta` with reason `"rebuild"`. Tell the user the live wiki is ready for re-ingest. They can now run:
 
 1. `wiki-status` — to see all sources as "new"
-2. `claude-history-ingest` / `codex-history-ingest` / `pi-history-ingest` — to reprocess agent histories
+2. `claude-history-ingest` — to reprocess Claude history
 3. `wiki-ingest` — to reprocess documents
 4. `data-ingest` — to reprocess any other data
 

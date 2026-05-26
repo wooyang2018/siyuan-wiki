@@ -101,7 +101,6 @@ siyuan-sisyphus block append \
 
 Stale sources (run to sync):
   /wiki-history-ingest claude   — N sessions since last ingest
-  /wiki-history-ingest codex    — N sessions since last ingest
 ```
 
 ### Setup Mode (triggered by "set up the daily cron" or "install terminal notification")

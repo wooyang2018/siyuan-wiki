@@ -23,7 +23,7 @@ This skill is **read-only** — it never writes wiki content. The single excepti
 
 ## Before You Start
 
-1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_SOURCES_DIR`, `CLAUDE_HISTORY_PATH`, `CODEX_HISTORY_PATH`. Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure. Default mode is read-class (any of `r` / `rw` / `rwd` works); insights mode is also read-only.
+1. **Resolve config + preflight** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Walk up CWD for `.env` → `~/.siyuan-wiki/config` → prompt setup. This gives `SIYUAN_NOTEBOOK_ID` (used for `--notebook` and `query_sql ... WHERE box=`), `SIYUAN_NOTEBOOK_NAME` (used for `fs *` paths), `SIYUAN_SOURCES_DIR`, `CLAUDE_HISTORY_PATH`. Then run `siyuan-sisyphus --version` and `siyuan-sisyphus notebook get-permissions --notebook "<SIYUAN_NOTEBOOK_ID>"`; halt on failure. Default mode is read-class (any of `r` / `rw` / `rwd` works); insights mode is also read-only.
 2. **Read the manifest.** Call `siyuan-sisyphus fs read --path "/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest"`, regex out the JSON between ` ```json ` … ` ``` `, and parse. If the manifest document doesn't exist, this is a fresh notebook with nothing ingested — proceed and report everything as "new".
 
 ## The Manifest
@@ -105,14 +105,6 @@ Glob: ~/.claude/projects/*/memory/*.md          → memory files
 Record: path, size, modification time, parent project.
 ```
 
-### Codex History (from `CODEX_HISTORY_PATH`)
-```
-Glob: ~/.codex/session_index.jsonl              → session inventory index
-Glob: ~/.codex/sessions/**/rollout-*.jsonl      → session rollout transcripts
-Glob: ~/.codex/history.jsonl                    → optional local history log
-Glob: ~/.codex/archived_sessions/**/rollout-*.jsonl → archived rollouts (if user wants archive coverage)
-Record: path, size, modification time, inferred project from cwd when available.
-```
 
 ### Any other sources the user has pointed at previously
 Check the manifest's `sources` map for paths outside the standard directories.
@@ -189,7 +181,6 @@ Render the summary:
 |---|---|---|
 | ~/Documents/research/new-paper.pdf | document | 2.1 MB |
 | ~/.claude/projects/-Users-.../session-xyz.jsonl | claude_conversation | 340 KB |
-| ~/.codex/sessions/2026/04/12/rollout-...jsonl | codex_rollout | 220 KB |
 | ... | | |
 
 ### Modified sources (need re-ingesting): 3
@@ -463,6 +454,6 @@ After writing, append to `/<notebook>/log` via `block append --parent-id <log-do
 
 - If the manifest document doesn't exist, report everything as "new" and recommend a full ingest.
 - This skill only reads — except insights mode, which writes the regenerable `/_insights` document.
-- The actual ingest work is done by the ingest skills (`wiki-ingest`, `claude-history-ingest`, `codex-history-ingest`, `data-ingest`).
+- The actual ingest work is done by the ingest skills (`wiki-ingest`, `claude-history-ingest`, `data-ingest`).
 - Those skills are responsible for updating the manifest after they finish.
 - Do **not** rely on `search fulltext` immediately after another skill writes — SiYuan's full-text index is eventually consistent (see `llm-wiki/SKILL.md` §7). Delta computation here is fine because it reads the manifest and the filesystem, not the full-text index.

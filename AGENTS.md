@@ -90,14 +90,10 @@ Skills live in `.skills/<name>/SKILL.md`. Match the user's intent to the right s
 | User says something like… | Skill |
 |---|---|
 | "set up my wiki" / "initialize" | `wiki-setup` |
-| "/wiki-history-ingest claude\|codex\|pi" | `wiki-history-ingest` |
+| "/wiki-history-ingest claude" | `wiki-history-ingest` |
 | "/ingest-url <url>" / "add this URL" | `ingest-url` |
 | "ingest" / "add this to the wiki" | `wiki-ingest` |
 | "import my Claude history" | `claude-history-ingest` |
-| "import my Codex history" | `codex-history-ingest` |
-| "import my OpenClaw history" | `openclaw-history-ingest` |
-| "import my Copilot history" | `copilot-history-ingest` |
-| "import my Pi history" | `pi-history-ingest` |
 | "process this export" / logs, transcripts | `data-ingest` |
 | "what's the status" / "show the delta" | `wiki-status` |
 | "wiki insights" / "hubs" | `wiki-status` (insights mode) |
@@ -118,8 +114,6 @@ Skills live in `.skills/<name>/SKILL.md`. Match the user's intent to the right s
 | "give me a context pack for X" | `wiki-context-pack` |
 | "review staged pages" | `wiki-stage-commit` |
 | "create a new skill" | `skill-creator` |
-| "/wiki-claude\|wiki-codex\|wiki-pi [topic]" | `wiki-agent` |
-| "/memory-bridge" / "compare tool memories" | `memory-bridge` |
 | "/daily-update" / "morning sync" | `daily-update` |
 | "/impl-validator" | `impl-validator` |
 | "/wiki-switch NAME" / "switch vault" | `wiki-switch` |

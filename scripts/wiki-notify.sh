@@ -33,8 +33,7 @@ _wiki_notify() {
 
     echo "┌─ wiki: last synced ${age_h}h ago · ${vault_path##*/}$([ "$stale" -gt 0 ] && echo " · ${stale} source(s) have new content" || echo "")"
     echo "│  /wiki-history-ingest claude   sync Claude sessions"
-    echo "│  /wiki-status                  see full delta"
-    echo "└─ /memory-bridge diff           compare tool memories"
+    echo "└─ /wiki-status                  see full delta"
     shown=$(( shown + 1 ))
   done
 }

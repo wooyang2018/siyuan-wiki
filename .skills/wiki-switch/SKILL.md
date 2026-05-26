@@ -10,7 +10,7 @@ description: >
 
 # Wiki Switch — Manage Multiple Notebook Profiles
 
-Each profile is a complete config file at `~/.siyuan-wiki/config.<name>`. The active profile is whichever file `~/.siyuan-wiki/config` symlinks to. Switching profiles means re-pointing that symlink — it changes which `SIYUAN_NOTEBOOK_ID` + `SIYUAN_NOTEBOOK_NAME` cross-project skills (`wiki-update` / `wiki-query` / `memory-bridge` / etc.) resolve when they fall back to the global config.
+Each profile is a complete config file at `~/.siyuan-wiki/config.<name>`. The active profile is whichever file `~/.siyuan-wiki/config` symlinks to. Switching profiles means re-pointing that symlink — it changes which `SIYUAN_NOTEBOOK_ID` + `SIYUAN_NOTEBOOK_NAME` cross-project skills (`wiki-update` / `wiki-query` / etc.) resolve when they fall back to the global config.
 
 A profile config holds:
 - `SIYUAN_NOTEBOOK_ID` (immutable id like `20241205084226-rl6jd3a`) — the only unambiguous notebook key

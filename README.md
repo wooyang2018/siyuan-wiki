@@ -6,7 +6,7 @@ Instead of asking an LLM the same questions over and over (or doing RAG every ti
 
 This is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki) with the storage backend swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the [`siyuan-sisyphus`](https://github.com/) CLI). The skill workflow is identical; the writes go into a SiYuan notebook. See `AGENTS.md` for the storage constitution and `siyuan-wiki-migration-plan.md` for the migration history.
 
-The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Pi, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
+The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ Open the project in your agent and say **"set up my wiki"**. That's it.
 
 ## Agent Compatibility
 
-Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Pi, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
+Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
 
 <details>
 <summary><b>Supported agents and manual setup instructions</b></summary>
@@ -107,9 +107,8 @@ See `AGENTS.md` for the full primitive table and `.skills/llm-wiki/SKILL.md` for
 
 - **Archive and rebuild.** When the wiki drifts too far from sources, archive the whole thing (timestamped snapshot inside `/_archives/`, nothing lost) and rebuild from scratch. Or restore any previous archive via `fs mv`.
 
-- **Multi-agent ingest.** Documents, PDFs, Claude Code history (`~/.claude`), Codex sessions (`~/.codex/`), OpenClaw `MEMORY.md` and sessions (`~/.openclaw/`), Pi sessions (`~/.pi/agent/sessions/`), Windsurf data (`~/.windsurf`), ChatGPT exports, Slack logs, meeting transcripts, raw text. Dedicated skills for each plus a catch-all ingest skill for arbitrary text exports.
+- **Multi-agent ingest.** Documents, PDFs, Claude Code history (`~/.claude`), Windsurf data (`~/.windsurf`), ChatGPT exports, Slack logs, meeting transcripts, raw text. Dedicated `claude-history-ingest` and `data-ingest` skills cover the supported sources.
 
-- **Cross-agent targeted search.** `/wiki-claude`, `/wiki-codex`, `/wiki-openclaw`, `/wiki-copilot`, `/wiki-pi` — query-driven ingest from a specific agent's raw history. Different from bulk ingest: this is topic-first, not session-first. Pair with `/memory-bridge diff` to see what each tool uniquely contributed to a topic.
 
 - **Audit and lint.** Find orphaned pages, broken wikilinks, stale content, contradictions, missing custom attributes. See a dashboard of what's been ingested vs what's pending.
 
@@ -135,12 +134,8 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | ----------------------- | ------------------------------------------------- | ------------------------ |
 | `wiki-setup`            | Initialize notebook structure                     | `/wiki-setup`            |
 | `wiki-ingest`           | Distill documents into wiki pages                 | `/wiki-ingest`           |
-| `wiki-history-ingest`   | Unified history router (`claude`, `codex`, `pi`) | `/wiki-history-ingest <claude\|codex\|pi>` |
+| `wiki-history-ingest`   | Unified history router (`claude`) | `/wiki-history-ingest claude` |
 | `claude-history-ingest` | Mine `~/.claude` conversations and memories      | `/claude-history-ingest` |
-| `codex-history-ingest`  | Mine `~/.codex` sessions and rollout logs        | `/codex-history-ingest`  |
-| `openclaw-history-ingest` | Mine `~/.openclaw` MEMORY.md and sessions      | `/openclaw-history-ingest` |
-| `copilot-history-ingest` | Mine `~/.copilot` CLI session history           | `/copilot-history-ingest` |
-| `pi-history-ingest`     | Mine `~/.pi/agent/sessions` JSONL history        | `/pi-history-ingest`     |
 | `data-ingest`           | Ingest any text — chat exports, logs, transcripts | `/data-ingest`           |
 | `ingest-url`            | Fetch and ingest a URL directly into the wiki    | `/ingest-url <url>`      |
 | `wiki-status`           | Show what's ingested, what's pending, the delta  | `/wiki-status`           |
@@ -159,9 +154,7 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | `wiki-stage-commit`     | Review and promote pages from `/_staging/`       | `/wiki-stage-commit`     |
 | `wiki-synthesize`       | Discover and fill synthesis gaps across concepts | `/wiki-synthesize`       |
 | `wiki-digest`           | Weekly / monthly journal digest                  | `/wiki-digest [period]`  |
-| `wiki-agent`            | Query-driven ingest from a specific agent's history | `/wiki-claude [topic]`, `/wiki-codex [topic]`, etc. |
 | `wiki-switch`           | Manage multiple notebook profiles                | `/wiki-switch [name]`    |
-| `memory-bridge`         | Browse and diff knowledge by which AI tool wrote it | `/memory-bridge`      |
 | `daily-update`          | Daily maintenance cycle — freshness, index, hot cache | `/daily-update`     |
 | `graph-colorize`        | Tint SiYuan documents by tag/category/visibility via `custom-color` attrs | `/graph-colorize` |
 | `impl-validator`        | Validate an implementation against its stated goal | `/impl-validator`      |

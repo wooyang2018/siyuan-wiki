@@ -641,7 +641,7 @@ The version check confirms the CLI is reachable. The permissions check confirms 
 
 On failure, halt and point the user at the `siyuan-sisyphus` CLI's `init` / `config` commands (`siyuan-sisyphus init`, `siyuan-sisyphus config list`). **Do not silently fall back to filesystem writes** — that would create files outside the notebook.
 
-**Read-class skills** (`wiki-query`, `wiki-status` non-insights mode, `wiki-context-pack`, `memory-bridge`) MAY skip preflight when `SIYUAN_PRECHECK=false` and still execute reads — but they MUST add `WHERE box='$SIYUAN_NOTEBOOK_ID'` to every `query_sql` (see §13).
+**Read-class skills** (`wiki-query`, `wiki-status` non-insights mode, `wiki-context-pack`) MAY skip preflight when `SIYUAN_PRECHECK=false` and still execute reads — but they MUST add `WHERE box='$SIYUAN_NOTEBOOK_ID'` to every `query_sql` (see §13).
 
 ### Notebook-scoped state
 
@@ -673,9 +673,6 @@ The wiki is configured through environment variables (see `.env.example`). The t
 - `SIYUAN_LINK_FORMAT` — Internal link syntax: `wikilink` (default) or `markdown`
 - `SIYUAN_RAW_DIR` — Subtree path for unprocessed captures (default `_raw`)
 - `CLAUDE_HISTORY_PATH` — Where to find Claude conversation data
-- `CODEX_HISTORY_PATH` — Where to find Codex session data
-- `OPENCLAW_HOME` — Where to find OpenClaw data
-- `COPILOT_HISTORY_PATH` — Where to find Copilot session data
 - `WIKI_TOKEN_WARN_THRESHOLD` — Warning threshold in `wiki-status` for full-notebook token estimate (default `100000`; `0` to disable)
 - `WIKI_STAGED_WRITES` — When `true`, all LLM-written pages go to `/<notebook>/_staging/<category>/` for human review before promotion. See `wiki-setup` and `wiki-stage-commit` for details.
 
@@ -703,7 +700,7 @@ For details on specific operations, see the companion skills:
 - **wiki-query** — Answer questions against the wiki using the cost ladder above
 - **wiki-lint** — Audit and maintain wiki health
 - **wiki-setup** — Initialize a new notebook
-- **claude-history-ingest** / **codex-history-ingest** / **openclaw-history-ingest** / **copilot-history-ingest** / **pi-history-ingest** — Mine agent histories into wiki pages
+- **claude-history-ingest** — Mine Claude conversations and memories into wiki pages
 - **data-ingest** — Ingest any raw text data
 - **cross-linker** — Auto-discover and insert missing wikilinks (uses `query_sql` for candidate scan and `get_backlinks` for verification)
 - **tag-taxonomy** — Enforce consistent tag vocabulary across pages

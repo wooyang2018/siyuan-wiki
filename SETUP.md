@@ -60,10 +60,8 @@ Open this project in your coding agent and tell it what you want:
 |---|---|
 | "Set up my wiki" | `wiki-setup` |
 | "Ingest my documents from ~/research" | `wiki-ingest` |
-| "/wiki-history-ingest claude" or "/wiki-history-ingest codex" | `wiki-history-ingest` |
+| "/wiki-history-ingest claude" | `wiki-history-ingest` |
 | "Import my Claude history" | `claude-history-ingest` |
-| "Import my Codex history" | `codex-history-ingest` |
-| "Import my Pi history" | `pi-history-ingest` |
 | "Process this ChatGPT export" | `data-ingest` |
 | "What's the status of my wiki?" | `wiki-status` |
 | "What do I know about X?" | `wiki-query` |
@@ -84,8 +82,6 @@ Anything text-based:
 |---|---|---|
 | Markdown, PDFs, text files | `wiki-ingest` | Any document directory |
 | Claude Code history | `claude-history-ingest` | `~/.claude/` — conversations, memories, sessions |
-| Codex CLI history | `codex-history-ingest` | `~/.codex/` — sessions, rollouts, history index |
-| Pi agent sessions | `pi-history-ingest` | `~/.pi/agent/sessions/` — tree-structured JSONL |
 | ChatGPT exports | `data-ingest` | `conversations.json` from ChatGPT export |
 | Slack / Discord logs | `data-ingest` | Channel export JSON files |
 | Meeting transcripts | `data-ingest` | Any text transcript |
@@ -156,8 +152,6 @@ Knowledge that's project-specific goes under `projects/<name>/`. Knowledge that'
 | `SIYUAN_PROFILE` | Override `siyuan-sisyphus` profile | *(default profile)* |
 | `SIYUAN_PRECHECK` | Run preflight before write-class skills | `true` |
 | `CLAUDE_HISTORY_PATH` | Where to find Claude data | *auto-discovers from `~/.claude`* |
-| `CODEX_HISTORY_PATH` | Where to find Codex data | *defaults to `~/.codex`* |
-| `PI_HISTORY_PATH` | Where to find Pi sessions | *defaults to `~/.pi/agent/sessions`* |
 | `LINT_SCHEDULE` | Wiki health check frequency | `weekly` |
 
 ## Skills Reference
@@ -167,11 +161,9 @@ Knowledge that's project-specific goes under `projects/<name>/`. Knowledge that'
 | `llm-wiki` | Core pattern + SiYuan storage protocol — primitives, conventions, danger drill |
 | `wiki-setup` | Initialize notebook structure, create index/log/hot/manifest, register categories |
 | `wiki-ingest` | Distill source documents into wiki pages (append or full mode) |
-| `wiki-history-ingest` | Unified history ingest router (`claude`, `codex`, `openclaw`, `copilot`, `pi`) |
+| `wiki-history-ingest` | Unified history ingest router (`claude`) |
 | `data-ingest` | Ingest any raw text — chat exports, logs, transcripts, anything |
 | `claude-history-ingest` | Mine `~/.claude` conversations and memories into wiki pages |
-| `codex-history-ingest` | Mine `~/.codex` sessions and rollout logs into wiki pages |
-| `pi-history-ingest` | Mine `~/.pi/agent/sessions` JSONL history into wiki pages |
 | `wiki-status` | Audit: what's ingested, what's pending, delta, recommend action |
 | `wiki-rebuild` | Archive current docs, rebuild from scratch, or restore from archive |
 | `wiki-query` | Answer questions from the compiled wiki with citations |
