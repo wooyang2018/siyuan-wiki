@@ -3,7 +3,7 @@ name: memory-bridge
 description: >
   Browse and compare wiki knowledge by which AI tool originally produced it. Use this skill when the user
   says "/memory-bridge", "browse codex memory", "what did codex know about X", "show me claude knowledge",
-  "cross-tool memory", "what does hermes know that claude doesn't", "show me knowledge from <tool>",
+  "cross-tool memory", "what does codex know that claude doesn't", "show me knowledge from <tool>",
   "compare my AI tool memories", or wants to explore knowledge gaps between tools. Works from any project.
   Diff mode ("what's different", "unique to codex", "gaps between tools") is the killer feature — it surfaces
   blind spots between tools that the user may not know exist.
@@ -35,7 +35,7 @@ Parse the user's invocation to determine mode:
 | `/memory-bridge diff <tool-a> <tool-b>` | **Diff** — compare two specific tools |
 | `/memory-bridge map` | **Map** — full origin matrix: every page × every tool that touched it |
 
-Recognized tool names: `claude`, `codex`, `hermes`, `openclaw`, `copilot`, `pi`, `manual` (hand-written), `ingest` (wiki-ingest documents).
+Recognized tool names: `claude`, `codex`, `openclaw`, `copilot`, `pi`, `manual` (hand-written), `ingest` (wiki-ingest documents).
 
 ## Step 1: Build the Source Map
 
@@ -43,7 +43,6 @@ Read `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`. For each source entry, extract:
 - `source_type` — maps to tool name:
   - `claude_conversation`, `claude_memory`, `claude_audit_log`, `claude_desktop_session` → `claude`
   - `codex_rollout`, `codex_index`, `codex_history` → `codex`
-  - `hermes_memory`, `hermes_session` → `hermes`
   - `openclaw_memory`, `openclaw_daily_note`, `openclaw_session`, `openclaw_dreams` → `openclaw`
   - `copilot_session`, `copilot_checkpoint`, `copilot_transcript`, `copilot_memory_artifact` → `copilot`
   - `pi_session` → `pi`
@@ -142,10 +141,10 @@ Both tools have contributed to these pages.
 Build a matrix showing every page and which tools have touched it. Cap at 50 rows; sort by number of contributing tools descending (most cross-tool pages first — these are the richest nodes).
 
 ```
-| Page | claude | codex | hermes | copilot | pi |
-|------|--------|-------|--------|---------|----|
-| [[react-patterns]] | ✓ | ✓ | — | ✓ | — |
-| [[rust-ownership]] | — | ✓ | — | — | ✓ |
+| Page | claude | codex | copilot | pi |
+|------|--------|-------|--------|----|
+| [[react-patterns]] | ✓ | ✓ | ✓ | — |
+| [[rust-ownership]] | — | ✓ | — | ✓ |
 ```
 
 ## Step 3: Spawn impl-validator (if available)

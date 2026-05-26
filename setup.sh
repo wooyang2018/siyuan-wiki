@@ -19,13 +19,12 @@
 #        - ~/.claude/skills/      (Claude Code, portable skills only)
 #        - ~/.gemini/skills/      (Gemini CLI)
 #        - ~/.codex/skills/       (Codex)
-#        - ~/.hermes/skills/      (Hermes)
 #        - ~/.openclaw/skills/    (OpenClaw)
 #        - ~/.copilot/skills/     (GitHub Copilot CLI)
 #        - ~/.trae/skills/        (Trae)
 #        - ~/.trae-cn/skills/     (Trae CN)
 #        - ~/.agents/skills/      (OpenCode, Aider, Factory Droid, generic)
-#   6. Bootstraps AGENTS.md aliases (CLAUDE.md, GEMINI.md, .hermes.md)
+#   6. Bootstraps AGENTS.md aliases (CLAUDE.md, GEMINI.md)
 #   7. Prints a summary of what's ready
 #
 set -e
@@ -253,17 +252,6 @@ EOF
 echo "✅  Global config written to ~/.siyuan-wiki/config"
 
 # ── Step 1c: Bootstrap symlinks ──────────────────────────────
-# .hermes.md → AGENTS.md  (Hermes resolves .hermes.md before AGENTS.md;
-# a symlink keeps a single source of truth)
-HERMES_BOOTSTRAP="$SCRIPT_DIR/.hermes.md"
-if [ -L "$HERMES_BOOTSTRAP" ]; then
-  rm "$HERMES_BOOTSTRAP"
-elif [ -f "$HERMES_BOOTSTRAP" ]; then
-  echo "⚠️   .hermes.md is a regular file, replacing with symlink"
-  rm "$HERMES_BOOTSTRAP"
-fi
-ln -s AGENTS.md "$HERMES_BOOTSTRAP"
-echo "✅  .hermes.md → AGENTS.md"
 
 # ── Step 2: Symlink skills into agent directories ─────────────
 # Project-local skill dirs. Each of these is where the matching agent looks
@@ -285,7 +273,6 @@ install_skills "$HOME/.claude/skills" "~/.claude/skills/ (wiki-update, wiki-quer
 # Steps 3b–3j: Install all skills for every supported agent.
 install_skills "$HOME/.gemini/skills"             "~/.gemini/skills/ (Gemini CLI)"
 install_skills "$HOME/.codex/skills"              "~/.codex/skills/"
-install_skills "$HOME/.hermes/skills"             "~/.hermes/skills/ (Hermes)"
 install_skills "$HOME/.openclaw/skills"           "~/.openclaw/skills/ (OpenClaw managed)"
 install_skills "$HOME/.copilot/skills"            "~/.copilot/skills/ (GitHub Copilot CLI)"
 install_skills "$HOME/.trae/skills"               "~/.trae/skills/ (Trae)"
@@ -304,14 +291,13 @@ echo " Notebook id:     ${NOTEBOOK_ID:-<unset — re-run after notebook is creat
 echo " Notebook name:   ${NOTEBOOK_NAME:-<unset — set SIYUAN_NOTEBOOK_NAME in .env>}"
 echo " Skills found:    $SKILL_COUNT"
 echo " Agents ready:    Claude Code, Windsurf, Gemini CLI,"
-echo "                  Codex, Hermes, OpenClaw, OpenCode, Aider, Factory Droid,"
+echo "                  Codex, OpenClaw, OpenCode, Aider, Factory Droid,"
 echo "                  Trae, Trae CN, GitHub Copilot CLI"
 echo ""
 echo " Bootstrap files:"
 echo "   CLAUDE.md                            → Claude Code"
 echo "   GEMINI.md                            → Gemini CLI"
-echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae, Hermes"
-echo "   .hermes.md                           → Hermes (symlink → AGENTS.md)"
+echo "   AGENTS.md                            → Codex, OpenClaw, OpenCode, Aider, Droid, Trae"
 echo "   .windsurf/rules/siyuan-wiki.md       → Windsurf (always-on)"
 echo ""
 echo " Next steps:"

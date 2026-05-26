@@ -6,7 +6,7 @@ Instead of asking an LLM the same questions over and over (or doing RAG every ti
 
 This is a fork of [obsidian-wiki](https://github.com/Ar9av/obsidian-wiki) with the storage backend swapped from filesystem-based Obsidian vault to SiYuan's block tree (via the [`siyuan-sisyphus`](https://github.com/) CLI). The skill workflow is identical; the writes go into a SiYuan notebook. See `AGENTS.md` for the storage constitution and `siyuan-wiki-migration-plan.md` for the migration history.
 
-The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Pi, Codex, Gemini CLI, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
+The whole thing is a set of markdown skill files that any AI coding agent (Claude Code, Windsurf, Pi, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, …) can read and execute. You point it at a SiYuan notebook and tell it what to do.
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ Open the project in your agent and say **"set up my wiki"**. That's it.
 
 ## Agent Compatibility
 
-Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Pi, Codex, Gemini CLI, Hermes, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
+Works with **any AI coding agent** that can read files and shell out to a CLI — Claude Code, Windsurf, Pi, Codex, Gemini CLI, OpenClaw, OpenCode, Aider, Factory Droid, Trae, Kiro, GitHub Copilot, and more. `setup.sh` handles skill discovery for each one automatically.
 
 <details>
 <summary><b>Supported agents and manual setup instructions</b></summary>
@@ -47,7 +47,6 @@ Works with **any AI coding agent** that can read files and shell out to a CLI �
 | **[Windsurf](https://windsurf.com)** | `.windsurf/rules/siyuan-wiki.md` | `.windsurf/skills/` | ✅ via Cascade |
 | **[Codex (OpenAI)](https://openai.com/codex)** | `AGENTS.md` | `~/.codex/skills/` | `$wiki-ingest` (Codex uses `$`) |
 | **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** | `GEMINI.md` | `~/.gemini/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
-| **[Hermes](https://hermes-agent.nousresearch.com)** | `.hermes.md` | `~/.hermes/skills/` | ✅ `/wiki-history-ingest hermes`, etc. |
 | **[OpenClaw](https://openclaw.ai)** | `AGENTS.md` | `~/.openclaw/skills/` + `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-history-ingest openclaw`, etc. |
 | **[OpenCode](https://opencode.ai)** | `AGENTS.md` | `~/.agents/skills/` | ✅ `/wiki-ingest`, `/wiki-query`, etc. |
 | **[Aider](https://aider.chat)** | `AGENTS.md` | `~/.agents/skills/` | Describe intent in chat |
@@ -108,9 +107,9 @@ See `AGENTS.md` for the full primitive table and `.skills/llm-wiki/SKILL.md` for
 
 - **Archive and rebuild.** When the wiki drifts too far from sources, archive the whole thing (timestamped snapshot inside `/_archives/`, nothing lost) and rebuild from scratch. Or restore any previous archive via `fs mv`.
 
-- **Multi-agent ingest.** Documents, PDFs, Claude Code history (`~/.claude`), Codex sessions (`~/.codex/`), Hermes memories (`~/.hermes/`), OpenClaw `MEMORY.md` and sessions (`~/.openclaw/`), Pi sessions (`~/.pi/agent/sessions/`), Windsurf data (`~/.windsurf`), ChatGPT exports, Slack logs, meeting transcripts, raw text. Dedicated skills for each plus a catch-all ingest skill for arbitrary text exports.
+- **Multi-agent ingest.** Documents, PDFs, Claude Code history (`~/.claude`), Codex sessions (`~/.codex/`), OpenClaw `MEMORY.md` and sessions (`~/.openclaw/`), Pi sessions (`~/.pi/agent/sessions/`), Windsurf data (`~/.windsurf`), ChatGPT exports, Slack logs, meeting transcripts, raw text. Dedicated skills for each plus a catch-all ingest skill for arbitrary text exports.
 
-- **Cross-agent targeted search.** `/wiki-claude`, `/wiki-codex`, `/wiki-hermes`, `/wiki-openclaw`, `/wiki-copilot`, `/wiki-pi` — query-driven ingest from a specific agent's raw history. Different from bulk ingest: this is topic-first, not session-first. Pair with `/memory-bridge diff` to see what each tool uniquely contributed to a topic.
+- **Cross-agent targeted search.** `/wiki-claude`, `/wiki-codex`, `/wiki-openclaw`, `/wiki-copilot`, `/wiki-pi` — query-driven ingest from a specific agent's raw history. Different from bulk ingest: this is topic-first, not session-first. Pair with `/memory-bridge diff` to see what each tool uniquely contributed to a topic.
 
 - **Audit and lint.** Find orphaned pages, broken wikilinks, stale content, contradictions, missing custom attributes. See a dashboard of what's been ingested vs what's pending.
 
@@ -136,10 +135,9 @@ Everything lives in `.skills/`. Each skill is a markdown file the agent reads wh
 | ----------------------- | ------------------------------------------------- | ------------------------ |
 | `wiki-setup`            | Initialize notebook structure                     | `/wiki-setup`            |
 | `wiki-ingest`           | Distill documents into wiki pages                 | `/wiki-ingest`           |
-| `wiki-history-ingest`   | Unified history router (`claude`, `codex`, `hermes`, `pi`) | `/wiki-history-ingest <claude\|codex\|hermes\|pi>` |
+| `wiki-history-ingest`   | Unified history router (`claude`, `codex`, `pi`) | `/wiki-history-ingest <claude\|codex\|pi>` |
 | `claude-history-ingest` | Mine `~/.claude` conversations and memories      | `/claude-history-ingest` |
 | `codex-history-ingest`  | Mine `~/.codex` sessions and rollout logs        | `/codex-history-ingest`  |
-| `hermes-history-ingest` | Mine `~/.hermes` memories and sessions           | `/hermes-history-ingest` |
 | `openclaw-history-ingest` | Mine `~/.openclaw` MEMORY.md and sessions      | `/openclaw-history-ingest` |
 | `copilot-history-ingest` | Mine `~/.copilot` CLI session history           | `/copilot-history-ingest` |
 | `pi-history-ingest`     | Mine `~/.pi/agent/sessions` JSONL history        | `/pi-history-ingest`     |
@@ -187,8 +185,7 @@ siyuan-wiki/
 │
 ├── CLAUDE.md                         # Bootstrap → Claude Code / Kilocode (→ AGENTS.md)
 ├── GEMINI.md                         # Bootstrap → Gemini CLI (→ AGENTS.md)
-├── AGENTS.md                         # Bootstrap → Codex, OpenCode, Aider, Droid, Trae, Hermes, OpenClaw, Kilocode + storage constitution
-├── .hermes.md                        # Bootstrap → Hermes (symlink → AGENTS.md)
+├── AGENTS.md                         # Bootstrap → Codex, OpenCode, Aider, Droid, Trae, OpenClaw, Kilocode + storage constitution
 ├── .windsurf/rules/siyuan-wiki.md    # Always-on → Windsurf
 │
 ├── .claude/skills/   → symlinks to .skills/*  (created by setup.sh)
@@ -198,7 +195,6 @@ siyuan-wiki/
 ├── ~/.claude/skills/              → portable skills (wiki-update, wiki-query)
 ├── ~/.gemini/skills/              → global symlinks — Gemini CLI
 ├── ~/.codex/skills/               → global symlinks — Codex
-├── ~/.hermes/skills/              → global symlinks — Hermes
 ├── ~/.openclaw/skills/            → global symlinks — OpenClaw (managed)
 ├── ~/.copilot/skills/             → global symlinks — GitHub Copilot CLI
 ├── ~/.trae/skills/                → global symlinks — Trae
@@ -224,7 +220,6 @@ When you run `bash setup.sh`, it:
 4. Symlinks all skills into every agent's global discovery path:
    - `~/.gemini/skills/` — Gemini CLI
    - `~/.codex/skills/` — Codex
-   - `~/.hermes/skills/` — Hermes
    - `~/.openclaw/skills/` — OpenClaw (managed)
    - `~/.copilot/skills/` — GitHub Copilot CLI
    - `~/.trae/skills/` + `~/.trae-cn/skills/` — Trae / Trae CN

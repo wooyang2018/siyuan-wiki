@@ -674,7 +674,6 @@ The wiki is configured through environment variables (see `.env.example`). The t
 - `SIYUAN_RAW_DIR` — Subtree path for unprocessed captures (default `_raw`)
 - `CLAUDE_HISTORY_PATH` — Where to find Claude conversation data
 - `CODEX_HISTORY_PATH` — Where to find Codex session data
-- `HERMES_HOME` — Where to find Hermes agent data
 - `OPENCLAW_HOME` — Where to find OpenClaw data
 - `COPILOT_HISTORY_PATH` — Where to find Copilot session data
 - `WIKI_TOKEN_WARN_THRESHOLD` — Warning threshold in `wiki-status` for full-notebook token estimate (default `100000`; `0` to disable)
@@ -704,7 +703,7 @@ For details on specific operations, see the companion skills:
 - **wiki-query** — Answer questions against the wiki using the cost ladder above
 - **wiki-lint** — Audit and maintain wiki health
 - **wiki-setup** — Initialize a new notebook
-- **claude-history-ingest** / **codex-history-ingest** / **hermes-history-ingest** / **openclaw-history-ingest** / **copilot-history-ingest** / **pi-history-ingest** — Mine agent histories into wiki pages
+- **claude-history-ingest** / **codex-history-ingest** / **openclaw-history-ingest** / **copilot-history-ingest** / **pi-history-ingest** — Mine agent histories into wiki pages
 - **data-ingest** — Ingest any raw text data
 - **cross-linker** — Auto-discover and insert missing wikilinks (uses `query_sql` for candidate scan and `get_backlinks` for verification)
 - **tag-taxonomy** — Enforce consistent tag vocabulary across pages
