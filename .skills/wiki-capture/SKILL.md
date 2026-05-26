@@ -5,7 +5,7 @@ description: >
   says "save this", "/wiki-capture", "capture this", "file this conversation", "preserve this",
   "add this to my wiki", or wants to turn what was just discussed into lasting knowledge. The skill
   classifies the content, rewrites it as declarative knowledge (not a chat transcript), and places
-  it in the correct vault category.
+  it in the correct notebook category.
 ---
 
 # Wiki Capture — Conversation to Wiki Note

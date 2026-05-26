@@ -41,7 +41,7 @@ Before fetching anything, determine whether the user is working inside a specifi
 1. **Git remote name** — run `git remote get-url origin 2>/dev/null` from the current working directory. Strip the host, org, and `.git` suffix to get the repo name. Example: `https://github.com/acme/my-app.git` → `my-app`.
 2. **Package metadata** — if no git remote, check `package.json` (`name` field), `pyproject.toml` (`[project] name`), `Cargo.toml` (`[package] name`), `go.mod` (module path last segment), in that order.
 3. **Directory name** — if none of the above work, use the basename of the current working directory.
-4. **No project context** — if the current directory IS the siyuan-wiki repo itself, or if detection produces a name that matches the wiki vault directory, treat it as "no project context" and fall back to `misc/`.
+4. **No project context** — if the current directory IS the siyuan-wiki repo itself, or if detection produces a name that matches the wiki notebook name, treat it as "no project context" and fall back to `misc/`.
 
 **Normalise the project name:** lowercase, replace spaces and underscores with `-`, strip leading dots.
 

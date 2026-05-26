@@ -149,7 +149,7 @@ if [ -f "$SCRIPT_DIR/.env" ]; then
 fi
 
 # Prompt for the name if missing or placeholder
-if [ -z "$NOTEBOOK_NAME" ] || [ "$NOTEBOOK_NAME" = "/path/to/your/vault" ] || [ "$NOTEBOOK_NAME" = "your-notebook-name" ]; then
+if [ -z "$NOTEBOOK_NAME" ] || [ "$NOTEBOOK_NAME" = "/path/to/your/notebook" ] || [ "$NOTEBOOK_NAME" = "your-notebook-name" ]; then
   echo ""
   echo "  Available notebooks (id · name):"
   echo "$NB_LIST" | python3 -c 'import sys,json

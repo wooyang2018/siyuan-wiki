@@ -54,7 +54,7 @@ For each artifact (file, output, config):
    - Copy-paste errors (wrong tool name, wrong path, stale dates)
    - Logical contradictions (e.g. a diff that claims page X is "only in codex" but also lists it under claude)
    - Missing required fields (e.g. a SKILL.md missing `name:` or `description:` frontmatter)
-   - Off-by-one or empty-set edge cases (e.g. page count = 0 when vault is known non-empty)
+   - Off-by-one or empty-set edge cases (e.g. page count = 0 when notebook is known non-empty)
 4. **Convention check** — does it follow the project's established patterns?
    - Skills: has YAML frontmatter with `name` and `description`; instructions are in imperative voice; steps are numbered; no placeholder text
    - Wiki pages: has all required frontmatter fields (`title`, `category`, `tags`, `sources`, `created`, `updated`)

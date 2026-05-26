@@ -112,7 +112,7 @@ Only carry HIGH and MEDIUM candidates into Step 3.
 
 ### 2d. Quick exit rule
 
-If the notebook has fewer than 10 pages, skip the pair loop and report "vault too small to have meaningful duplicates". If the notebook has more than 500 pages, process candidates in batches of 50 pairs — pause and report progress between batches.
+If the notebook has fewer than 10 pages, skip the pair loop and report "notebook too small to have meaningful duplicates". If the notebook has more than 500 pages, process candidates in batches of 50 pairs — pause and report progress between batches.
 
 ## Step 3: Semantic Verdict
 

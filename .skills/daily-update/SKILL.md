@@ -42,11 +42,11 @@ Compare each source in `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest` against its file
 
 **Step 2: Index refresh**
 
-Read `/<SIYUAN_NOTEBOOK_NAME>/index`. If any pages in the notebook are missing from the index (or vice versa), update the index. Use `find $SIYUAN_NOTEBOOK_NAME -name "*.md" -not -path "*/_*"` to enumerate vault pages, then reconcile against the index.
+Read `/<SIYUAN_NOTEBOOK_NAME>/index`. If any pages in the notebook are missing from the index (or vice versa), update the index. Use `find $SIYUAN_NOTEBOOK_NAME -name "*.md" -not -path "*/_*"` to enumerate notebook pages, then reconcile against the index.
 
 **Step 3: /<SIYUAN_NOTEBOOK_NAME>/hot update**
 
-Read `/<SIYUAN_NOTEBOOK_NAME>/hot`. If it's >48h old based on its `updated:` frontmatter, regenerate it: read the 10 most recently modified wiki pages and write a fresh ~500-word semantic snapshot of what the wiki covers. This keeps the next session's context warm without a full vault crawl.
+Read `/<SIYUAN_NOTEBOOK_NAME>/hot`. If it's >48h old based on its `updated:` frontmatter, regenerate it: read the 10 most recently modified wiki pages and write a fresh ~500-word semantic snapshot of what the wiki covers. This keeps the next session's context warm without a full notebook crawl.
 
 **Step 4: Write state**
 
@@ -250,6 +250,6 @@ This initializes `$STATE_DIR/.last_update` so the terminal notification works im
 Tell the user:
 - The scheduler (launchd / systemd timer / cron) runs daily at 09:00; missed runs catch up on next boot (launchd `RunAtLoad`-style fallback applies to systemd via `Persistent=true`)
 - Terminal notifications appear when the wiki is >20 hours stale
-- State is stored in `~/.siyuan-wiki/state/<vault-id>/` — supports multiple vaults independently
+- State is stored in `~/.siyuan-wiki/state/<notebook-id>/` — supports multiple notebooks independently
 - They can run `/daily-update` anytime to force a sync
 - Logs go to `/tmp/siyuan-wiki-daily.log`

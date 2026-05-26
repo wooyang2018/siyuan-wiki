@@ -6,8 +6,11 @@
 #   fish:      bass source /path/to/siyuan-wiki/scripts/wiki-notify.sh
 #              (or copy _wiki_notify logic natively using fish syntax)
 #
-# State is vault-scoped under ~/.siyuan-wiki/state/<vault-id>/
-# Multiple vaults are supported — all stale vaults are shown.
+# State is notebook-scoped under ~/.siyuan-wiki/state/<notebook-id>/
+# Multiple notebooks are supported — all stale notebooks are shown.
+# (Internal variable names below still use 'vault' — that's the legacy
+# on-disk state key shared with daily-update.sh; renaming would break
+# state dirs created before this commit.)
 
 _wiki_notify() {
   local state_base="$HOME/.siyuan-wiki/state"
@@ -17,7 +20,7 @@ _wiki_notify() {
 
   now=$(date +%s)
 
-  # Iterate over all vault state dirs
+  # Iterate over all notebook state dirs
   for state_dir in "$state_base"/*/; do
     [[ -f "$state_dir/.last_update" ]] || continue
 
@@ -29,7 +32,7 @@ _wiki_notify() {
 
     age_h=$(( age_s / 3600 ))
     stale=$(cat "$state_dir/.pending_delta" 2>/dev/null || echo 0)
-    vault_path=$(cat "$state_dir/.vault_path" 2>/dev/null || echo "unknown vault")
+    vault_path=$(cat "$state_dir/.vault_path" 2>/dev/null || echo "unknown notebook")
 
     echo "┌─ wiki: last synced ${age_h}h ago · ${vault_path##*/}$([ "$stale" -gt 0 ] && echo " · ${stale} source(s) have new content" || echo "")"
     echo "│  /wiki-history-ingest claude   sync Claude sessions"

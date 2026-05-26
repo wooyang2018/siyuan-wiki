@@ -116,7 +116,7 @@ Skills live in `.skills/<name>/SKILL.md`. Match the user's intent to the right s
 | "create a new skill" | `skill-creator` |
 | "/daily-update" / "morning sync" | `daily-update` |
 | "/impl-validator" | `impl-validator` |
-| "/wiki-switch NAME" / "switch vault" | `wiki-switch` |
+| "/wiki-switch NAME" / "switch notebook" | `wiki-switch` |
 | "/wiki-digest" / "what did I learn this week" | `wiki-digest` |
 
 The `graph-colorize` skill has been **re-modeled for SiYuan** — instead of writing the central `<vault>/.obsidian/graph.json` colorGroups array (a single config file matched at render time), it writes `custom-color` and `custom-icon` attributes onto each document via `block set-attrs`. SiYuan's graph view, file tree, and backlink panel pick those up automatically at render time. See `.skills/graph-colorize/SKILL.md`.

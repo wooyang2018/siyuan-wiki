@@ -101,7 +101,7 @@ except Exception:
 
 # 3. last_ingest_at lives under _meta in the SiYuan-era manifest.
 meta = manifest.get("_meta") or {}
-last_ingest_str = meta.get("last_ingest_at") or manifest.get("last_updated") or ""
+last_ingest_str = meta.get("last_ingest_at") or ""
 if not last_ingest_str:
     print(0)
     sys.exit()

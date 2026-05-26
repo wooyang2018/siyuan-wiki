@@ -88,7 +88,7 @@ The manifest lives at `/<SIYUAN_NOTEBOOK_NAME>/_meta/manifest`. Body shape (JSON
 }
 ```
 
-The freshness check (`scripts/daily-update.sh`) reads `_meta.last_ingest_at` first; if absent it falls back to root-level `last_updated` for compat with manifests written by older versions of `wiki-setup`. Source paths in the `sources` map may be absolute, or relative to `SIYUAN_SOURCES_DIR`'s parent, or relative to `$HOME` — the freshness check tries all three.
+The freshness check (`scripts/daily-update.sh`) reads `_meta.last_ingest_at`. Source paths in the `sources` map may be absolute, or relative to `SIYUAN_SOURCES_DIR`'s parent, or relative to `$HOME` — the freshness check tries all three.
 
 Note that `pages_created` / `pages_updated` are now hpath strings (no `.md` suffix), reflecting the SiYuan document tree.
 

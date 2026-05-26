@@ -198,7 +198,7 @@ Either way, append to `/<SIYUAN_NOTEBOOK_NAME>/log`:
 | Situation | Handling |
 |---|---|
 | Fewer than 5 active pages | Offer to widen the period; proceed only if user confirms |
-| Empty vault (no pages at all) | Tell the user to run an ingest first; stop |
+| Empty notebook (no pages at all) | Tell the user to run an ingest first; stop |
 | No `_meta/taxonomy.md` | Skip taxonomy gap check; omit that line from Open Threads |
 | No `_insights.md` | Skip hub-based scoring in Step 3; still produce connections section |
 | All pages are `visibility/pii` | Report "N private pages active this period" with no details; offer full mode |

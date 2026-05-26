@@ -272,5 +272,4 @@ Report results and tell the user they can now:
 
 - No `mkdir` and no `.obsidian/` directory — SiYuan does not have a vault config dir, and notebook-level appearance is configured inside the SiYuan client.
 - No QMD setup — SiYuan's native `search fulltext` and `search query_sql` replace it.
-- No "open vault in Obsidian" step — the user navigates to the new notebook inside the SiYuan client.
 - `_index` placeholder documents are intentional. They give SiYuan a real document at each category root so subsequent `fs write` paths under that category resolve cleanly without ambiguity about whether the parent is a folder or a leaf document.
