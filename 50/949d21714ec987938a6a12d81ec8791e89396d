@@ -1,0 +1,47 @@
+.skills/ingest-url/SKILL.md
+  ai_agent 13-14,231-232,234,244
+.skills/wiki-context-pack/SKILL.md
+  ai_agent 13-14
+.skills/wiki-digest/SKILL.md
+  ai_agent 14-15
+.skills/cross-linker/SKILL.md
+  ai_agent 15,17,19-21,23,25-27,34,37-38,40,44-46,48,51,54-58,62,64-72,76-82,86,92-93,96-98,100,104-106,110,114,123,126,130,135-136,139,143,149-151,153,155,160,163,165-167,169,171,173,175-178,180,183,190,194-195,197,199,201,204,207-211,214,216,219-220,223-224,227-233
+.skills/wiki-dashboard/SKILL.md
+  ai_agent 17-18
+.skills/wiki-lint/SKILL.md
+  ai_agent 16-17,34,42-43,241-242
+.skills/wiki-query/SKILL.md
+  ai_agent 17-18
+.skills/wiki-dedup/SKILL.md
+  ai_agent 14-15,209,217,236,239
+.skills/wiki-capture/SKILL.md
+  ai_agent 13-14
+.skills/llm-wiki/SKILL.md
+  ai_agent 541,557-566,580,582-584,586,588,590-598,600,602-605
+.skills/memory-bridge/SKILL.md
+  ai_agent 14-15
+.skills/wiki-research/SKILL.md
+  ai_agent 12-13
+.skills/wiki-update/SKILL.md
+  ai_agent 13-14,140,205-206
+.skills/data-ingest/SKILL.md
+  ai_agent 14-15,120
+.skills/wiki-ingest/SKILL.md
+  ai_agent 17-18,23,163,211-217,222,226,256,276-277,279,281,309,311,399,417
+.skills/wiki-rebuild/SKILL.md
+  ai_agent 14-15
+.skills/wiki-agent/SKILL.md
+  ai_agent 16-17
+.skills/wiki-status/SKILL.md
+  ai_agent 18-19,88-89,144,239,280,327,348
+.skills/wiki-synthesize/SKILL.md
+  ai_agent 13-14
+.skills/wiki-setup/SKILL.md
+  ai_agent 76-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.6",
+  "base_commit_sha": "50949d21714ec987938a6a12d81ec8791e89396d",
+  "prompts": {}
+}
