@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Daily wiki index update — called by launchd or directly.
-# Checks if any history sources are stale and writes vault-scoped state files
-# that the shell prompt reads on terminal open.
+# Daily wiki freshness check — invoked by launchd / systemd / cron / manual run.
 #
-# Config resolution order (mirrors llm-wiki/SKILL.md protocol):
-#   1. Walk up from CWD looking for .env with SIYUAN_NOTEBOOK_NAME
+# Reads /<notebook>/_meta/manifest from SiYuan via siyuan-sisyphus, compares
+# each registered source's mtime against manifest._meta.last_ingest_at, and
+# writes notebook-scoped state files that wiki-notify.sh prints on terminal
+# open.
+#
+# Config resolution order (mirrors llm-wiki/SKILL.md §16):
+#   1. Walk up from CWD looking for .env with SIYUAN_NOTEBOOK_ID
 #   2. Fall back to ~/.siyuan-wiki/config
 #   3. Exit with error if neither found
 
 _find_config() {
   local dir="$PWD"
   while [[ "$dir" != "$HOME" && "$dir" != "/" ]]; do
-    if [[ -f "$dir/.env" ]] && grep -q "SIYUAN_NOTEBOOK_NAME" "$dir/.env" 2>/dev/null; then
+    if [[ -f "$dir/.env" ]] && grep -q "SIYUAN_NOTEBOOK_ID" "$dir/.env" 2>/dev/null; then
       echo "$dir/.env"
       return
     fi
@@ -36,73 +39,114 @@ fi
 # shellcheck source=/dev/null
 source "$CONFIG_FILE"
 
-if [[ -z "${SIYUAN_NOTEBOOK_NAME:-}" ]]; then
-  echo "[wiki-daily] SIYUAN_NOTEBOOK_NAME not set in $CONFIG_FILE — skipping" >&2
+if [[ -z "${SIYUAN_NOTEBOOK_ID:-}" || -z "${SIYUAN_NOTEBOOK_NAME:-}" ]]; then
+  echo "[wiki-daily] SIYUAN_NOTEBOOK_ID and SIYUAN_NOTEBOOK_NAME must both be set in $CONFIG_FILE — skipping" >&2
   exit 1
 fi
 
-# Vault-scoped state dir (supports multiple vaults independently)
-VAULT_ID=$(echo "$SIYUAN_NOTEBOOK_NAME" | md5sum 2>/dev/null | cut -c1-8 || \
-           md5 -q - <<< "$SIYUAN_NOTEBOOK_NAME" 2>/dev/null | cut -c1-8 || \
-           echo "default")
-STATE_DIR="$HOME/.siyuan-wiki/state/$VAULT_ID"
+if ! command -v siyuan-sisyphus >/dev/null 2>&1; then
+  echo "[wiki-daily] siyuan-sisyphus not on PATH — skipping" >&2
+  exit 1
+fi
+
+# Notebook-scoped state dir, keyed by notebook id (stable across renames).
+STATE_DIR="$HOME/.siyuan-wiki/state/$SIYUAN_NOTEBOOK_ID"
 mkdir -p "$STATE_DIR"
 
-# Write vault path so wiki-notify.sh can find this state dir
+# Record human-readable notebook name so wiki-notify.sh can display it.
 echo "$SIYUAN_NOTEBOOK_NAME" > "$STATE_DIR/.vault_path"
 
-MANIFEST="$SIYUAN_NOTEBOOK_NAME/.manifest.json"
+# Pull the manifest body from SiYuan as raw JSON envelope.
+# `fs read --json` returns {"path": "...", "content": "<full-markdown>"} with
+# no pagination, regardless of body length.
+MANIFEST_JSON=$(siyuan-sisyphus fs read --path "/$SIYUAN_NOTEBOOK_NAME/_meta/manifest" --json 2>/dev/null || true)
 
-# Count sources modified after last ingest
-stale_count=0
-if [[ -f "$MANIFEST" ]]; then
-  last_updated=$(python3 -c "
-import json, sys
-try:
-  d = json.load(open('$MANIFEST'))
-  print(d.get('last_updated',''))
-except:
-  print('')
-" 2>/dev/null || echo "")
+if [[ -z "$MANIFEST_JSON" ]]; then
+  echo "[wiki-daily] Could not read /$SIYUAN_NOTEBOOK_NAME/_meta/manifest. Has wiki-setup been run?" >&2
+  echo "$(date +%s)" > "$STATE_DIR/.last_update"
+  echo "0" > "$STATE_DIR/.pending_delta"
+  exit 0
+fi
 
-  if [[ -n "$last_updated" ]]; then
-    stale_count=$(MANIFEST="$MANIFEST" SIYUAN_NOTEBOOK_NAME="$SIYUAN_NOTEBOOK_NAME" python3 - <<'PYEOF'
-import json, os, sys
+stale_count=$(
+  MANIFEST_JSON="$MANIFEST_JSON" \
+  SIYUAN_SOURCES_DIR="${SIYUAN_SOURCES_DIR:-}" \
+  python3 - <<'PYEOF'
+import json, os, re, sys
 from datetime import datetime, timezone
 
-manifest_path = os.environ["MANIFEST"]
+envelope_raw = os.environ.get("MANIFEST_JSON", "")
+sources_dir = os.environ.get("SIYUAN_SOURCES_DIR", "") or ""
+
+# 1. Unwrap the fs-read envelope -> document body markdown.
 try:
-    with open(manifest_path) as f:
-        manifest = json.load(f)
+    envelope = json.loads(envelope_raw)
+    body = envelope.get("content", "")
 except Exception:
     print(0)
     sys.exit()
 
-last_updated_str = manifest.get("last_updated", "")
+# 2. Locate the first ```json … ``` fence inside the body. The manifest is
+#    written as a fenced JSON block by wiki-setup / wiki-ingest.
+m = re.search(r"```json\s*\n(.*?)\n```", body, re.DOTALL)
+if not m:
+    print(0)
+    sys.exit()
+
 try:
-    last_updated = datetime.fromisoformat(last_updated_str.replace("Z", "+00:00"))
+    manifest = json.loads(m.group(1))
 except Exception:
     print(0)
     sys.exit()
 
-vault_path = os.environ.get("SIYUAN_NOTEBOOK_NAME", "")
+# 3. last_ingest_at lives under _meta in the SiYuan-era manifest.
+meta = manifest.get("_meta") or {}
+last_ingest_str = meta.get("last_ingest_at") or manifest.get("last_updated") or ""
+if not last_ingest_str:
+    print(0)
+    sys.exit()
+
+try:
+    last_ingest = datetime.fromisoformat(last_ingest_str.replace("Z", "+00:00"))
+    if last_ingest.tzinfo is None:
+        last_ingest = last_ingest.replace(tzinfo=timezone.utc)
+except Exception:
+    print(0)
+    sys.exit()
+
+# 4. Resolve each source path. Manifest keys may be absolute, or relative to
+#    SIYUAN_SOURCES_DIR's parent, or relative to $HOME, or relative to PWD.
+def resolve(src):
+    candidates = []
+    expanded = os.path.expanduser(src)
+    if os.path.isabs(expanded):
+        candidates.append(expanded)
+    else:
+        if sources_dir:
+            sd = os.path.expanduser(sources_dir.rstrip("/"))
+            candidates.append(os.path.join(os.path.dirname(sd), expanded))
+            candidates.append(os.path.join(sd, expanded))
+        candidates.append(os.path.join(os.path.expanduser("~"), expanded))
+        candidates.append(os.path.abspath(expanded))
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    return None
+
 stale = 0
-for path, meta in manifest.get("sources", {}).items():
-    expanded = os.path.expanduser(path)
-    if not os.path.isabs(expanded) and vault_path:
-        expanded = os.path.join(vault_path, expanded)
-    if os.path.exists(expanded):
-        mtime = datetime.fromtimestamp(os.path.getmtime(expanded), tz=timezone.utc)
-        if mtime > last_updated:
-            stale += 1
+for path, _meta in (manifest.get("sources") or {}).items():
+    resolved = resolve(path)
+    if not resolved:
+        continue
+    mtime = datetime.fromtimestamp(os.path.getmtime(resolved), tz=timezone.utc)
+    if mtime > last_ingest:
+        stale += 1
 
 print(stale)
 PYEOF
-    )
-  fi
-fi
+)
 
-# Write vault-scoped state
+# Write notebook-scoped state.
 NOW=$(date +%s)
 echo "$NOW" > "$STATE_DIR/.last_update"
 echo "$stale_count" > "$STATE_DIR/.pending_delta"

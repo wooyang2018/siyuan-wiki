@@ -112,17 +112,74 @@ Walk the user through first-time setup:
 
 Check that `$SIYUAN_WIKI_REPO/scripts/daily-update.sh` exists and is executable. If not, point the user to it.
 
-**Step 2: Install launchd plist**
+**Step 2: Install the daily scheduler**
+
+Detect the OS and pick the right scheduler:
 
 ```bash
-# Replace placeholder in plist
+case "$(uname -s)" in
+  Darwin)  SCHEDULER=launchd ;;
+  Linux)
+    if command -v systemctl >/dev/null && systemctl --user status >/dev/null 2>&1; then
+      SCHEDULER=systemd
+    else
+      SCHEDULER=cron
+    fi ;;
+  *)       SCHEDULER=cron ;;
+esac
+```
+
+**On macOS (launchd):**
+
+```bash
 sed "s|SIYUAN_WIKI_REPO|$SIYUAN_WIKI_REPO|g" \
   "$SIYUAN_WIKI_REPO/scripts/com.siyuan-wiki.daily-update.plist" \
   > "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
-
-# Load it
 launchctl load "$HOME/Library/LaunchAgents/com.siyuan-wiki.daily-update.plist"
 ```
+
+**On Linux with systemd (user instance):**
+
+```bash
+mkdir -p "$HOME/.config/systemd/user"
+cat > "$HOME/.config/systemd/user/siyuan-wiki-daily.service" <<EOF
+[Unit]
+Description=siyuan-wiki daily freshness check
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $SIYUAN_WIKI_REPO/scripts/daily-update.sh
+StandardOutput=append:/tmp/siyuan-wiki-daily.log
+StandardError=append:/tmp/siyuan-wiki-daily.err
+EOF
+
+cat > "$HOME/.config/systemd/user/siyuan-wiki-daily.timer" <<EOF
+[Unit]
+Description=Run siyuan-wiki daily freshness check at 09:00
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now siyuan-wiki-daily.timer
+```
+
+`Persistent=true` causes the timer to fire immediately if the laptop was off at 09:00.
+
+**On Linux without systemd, or as a simpler fallback (cron):**
+
+```bash
+( crontab -l 2>/dev/null | grep -v 'siyuan-wiki/scripts/daily-update.sh' ; \
+  echo "0 9 * * * /bin/bash $SIYUAN_WIKI_REPO/scripts/daily-update.sh >> /tmp/siyuan-wiki-daily.log 2>&1 # siyuan-wiki" ) \
+  | crontab -
+```
+
+If the user's environment has neither systemd nor cron (rare — e.g. a shared headless container), fall back to running the script from a shell-rc hook on first terminal of the day; the state file's `mtime` gates re-execution.
 
 **Step 3: Install terminal notification (optional)**
 
@@ -165,7 +222,7 @@ This initializes `$STATE_DIR/.last_update` so the terminal notification works im
 **Step 5: Confirm**
 
 Tell the user:
-- The cron runs daily at 9 AM (or on next login if missed)
+- The scheduler (launchd / systemd timer / cron) runs daily at 09:00; missed runs catch up on next boot (launchd `RunAtLoad`-style fallback applies to systemd via `Persistent=true`)
 - Terminal notifications appear when the wiki is >20 hours stale
 - State is stored in `~/.siyuan-wiki/state/<vault-id>/` — supports multiple vaults independently
 - They can run `/daily-update` anytime to force a sync

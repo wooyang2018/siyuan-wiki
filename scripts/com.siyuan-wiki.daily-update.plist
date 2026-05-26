@@ -10,7 +10,7 @@
   <array>
     <string>/bin/bash</string>
     <!-- Substituted automatically by /daily-update setup mode — do not edit manually -->
-    <string>OBSIDIAN_WIKI_REPO/scripts/daily-update.sh</string>
+    <string>SIYUAN_WIKI_REPO/scripts/daily-update.sh</string>
   </array>
 
   <!-- Run at 9:00 AM daily -->
